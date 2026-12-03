@@ -548,21 +548,23 @@
     const spark = vals => { const mx = Math.max(1, ...vals), n = Math.max(1, vals.length - 1); const pts = vals.map((v, i) => `${Math.round(i / n * 100)},${Math.round(30 - v / mx * 28)}`).join(' '); return `<svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`; };
     const kpi = (ic, l, v, s2, sp) => `<div class="kpi"><div class="kpi-h"><span class="ic">${ic}</span><span class="l">${l}</span></div><span class="v num">${v}</span>${s2 ? `<span class="s">${s2}</span>` : ''}${sp || ''}</div>`;
     const fc = v => money(v || 0, 'XOF');
-    const TABS = [['ov', 'Accueil', I.home], ['money', 'Argent', I.wallet], ['usage', 'Usage', I.users], ['assoc', 'Associations', I.list], ['health', 'Service', I.gear]];
+    const TABS = [['ov', 'Accueil', I.home], ['money', 'Argent', I.wallet], ['usage', 'Usage', I.users], ['assoc', 'Assos', I.list], ['health', 'Service', I.gear]];
     const cur = TABS.some(t => t[0] === S.adminTab) ? S.adminTab : 'ov';
+    const nReq = subs && subs.requests ? subs.requests.length : 0;
     const pan = (k, html) => `<div class="adm-pan stack" data-pan="${k}"${k === cur ? '' : ' hidden'}>${html}</div>`;
     root.innerHTML = `<div class="admin adm-wrap">
       <nav class="adm-nav" aria-label="Rubriques du tableau"><a class="adm-brand" href="#/bienvenue"><img class="logo brand-ic" src="icon.svg" alt="" width="40" height="40"><span><b>VillageLink</b><small>Propriétaire</small></span></a>
-        ${TABS.map(t => `<button class="adm-tab" data-act="adm-tab" data-k="${t[0]}"${t[0] === cur ? ' aria-current="page"' : ''}><span class="ic">${t[2]}</span><span class="tl">${t[1]}</span></button>`).join('')}
+        ${TABS.map(t => `<button class="adm-tab" data-act="adm-tab" data-k="${t[0]}"${t[0] === cur ? ' aria-current="page"' : ''}><span class="ic">${t[2]}</span><span class="tl">${t[1]}</span>${t[0] === 'money' && nReq ? `<span class="adm-badge">${N(nReq)}</span>` : ''}</button>`).join('')}
         <a class="adm-back" href="#/bienvenue">Mes associations</a></nav>
       <div class="adm-main stack">
-        <div class="between"><div><h1 class="adm-h">Bonjour Alpha 👋</h1><p class="muted" style="margin:0;font-size:14px">Chiffres de toutes les associations, au ${dFR(d.generated_at)} à ${hm(d.generated_at)}.</p></div><button class="btn ghost sm" data-act="reload">Actualiser</button></div>
+        <div class="between"><div><h1 class="adm-h">Tableau du propriétaire</h1><p class="muted" style="margin:0;font-size:14px">Chiffres de toutes les associations, au ${dFR(d.generated_at)} à ${hm(d.generated_at)}.</p></div><button class="btn ghost sm" data-act="reload">Actualiser</button></div>
         <div class="kpis">
           ${kpi(I.bank, 'Associations', N(d.associations), d.associations_30d ? '+' + N(d.associations_30d) + ' en 30 jours' : 'aucune nouvelle en 30 jours')}
           ${kpi(I.wallet, 'Encaissé ce mois-ci', fc(m0.month), 'Abonnements reçus', mon.length ? spark(mon.map(r => r.amount)) : '')}
           ${kpi(I.clock, 'Essais en cours', N((m0.status || {}).trial || 0), (m0.trials_ending || []).length ? N(m0.trials_ending.length) + ' finissent dans 7 jours' : 'aucun ne finit cette semaine')}
           ${kpi(I.swap, 'Revenu régulier', fc(m0.mrr), 'par mois')}
         </div>
+        ${nReq ? `<button class="adm-todo" data-act="adm-tab" data-k="money"><b>${N(nReq)} paiement${nReq > 1 ? 's' : ''} à vérifier</b><span>Touchez pour activer ou refuser</span></button>` : ''}
         ${pan('ov', `<div class="grid2">
           ${tile(N(d.members), 'Membres', N(d.members_on_app) + ' sur l’application (' + pc(d.members_on_app, d.members) + NB + '%)')}
           ${tile(N(d.active_users_7d), 'Actifs cette semaine', N(d.active_users_30d) + ' sur 30 jours')}

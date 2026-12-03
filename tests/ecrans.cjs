@@ -70,7 +70,7 @@ const RPC = {
   owner_stats: () => ({ generated_at: now.toISOString(), associations: 1234, associations_30d: 56, members: 98765, members_on_app: 54321, accounts: 77777, accounts_30d: 999, active_users_7d: 4321, active_users_30d: 8765, tx_30d: 123456, push_devices: 42,
     volume: [{ currency: 'GNF', total_in: BIG * 9 }], weekly: [0, 1, 2].map(i => ({ week: ago(7 * (2 - i)).slice(0, 10), actions: 10 * i, users: 3 * i + 1 })),
     list: [{ id: AID, name: ASSOC.name, village: ASSOC.village, residence_city: ASSOC.residence_city, currency: 'GNF', plan: 'grande', created_at: ago(40), members: 307, on_app: 7, pending: 2, last_activity: ago(20), actions_30d: 12345, tx: 9, balance: BIG * 8 }] }),
-  owner_subscriptions: () => ({ requests: [], assocs: [{ id: AID, name: ASSOC.name, plan: 'grande', trial_ends: TODAY, paid_until: null, status: 'trial', blocked_reason: null, founder: false, founder_used: false, members: 307, tier: 'devis' }] }),
+  owner_subscriptions: () => ({ requests: [{ id: 1, association_id: AID, assoc_name: ASSOC.name, plan: 'moyenne', months: 12, amount: 50000, expected_amount: 50000, discounted: true, reference: 'TX-ABCD1234567890', created_at: ago(1), created_label: LONG, status: 'pending' }], assocs: [{ id: AID, name: ASSOC.name, plan: 'grande', trial_ends: TODAY, paid_until: null, status: 'trial', blocked_reason: null, founder: false, founder_used: false, members: 307, tier: 'devis' }] }),
   owner_insights: () => ({ generated_at: now.toISOString(),
     money: { month: BIG, year: BIG * 12, total: BIG * 30, mrr: BIG, monthly: Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, '0')}`, amount: BIG * (i % 4) })), status: { trial: 12, active: 1234, grace: 3, readonly: 2, blocked: 1 },
       trials_ending: [{ id: AID, name: ASSOC.name, trial_ends: TODAY, days: 0, members: 307, president: LONG, phone: '+224 620 00 00 00' }, { id: id(11), name: ASSOC.name, trial_ends: TODAY, days: 3, members: 12, president: null, phone: null }], trials_done: 40, converted: 13 },
@@ -175,6 +175,15 @@ async function main() {
       if (/Impossible d’afficher|Configuration incomplète/.test(txt)) pb.push('message d’erreur à l’écran');
       if (/Chargement…/.test(txt) && txt.length < 200) pb.push('l’écran reste sur « Chargement… »');
       pb.push(...await page.evaluate(OVERFLOW));
+      if (s === '#/admin' && who === 'président') {   // les 5 rubriques du tableau du propriétaire, et la barre du bas
+        for (const k of ['money', 'usage', 'assoc', 'health']) {
+          await page.click(`[data-act=adm-tab][data-k=${k}]`); await page.waitForTimeout(150);
+          pb.push(...(await page.evaluate(OVERFLOW)).map(x => `rubrique ${k} : ${x}`));
+        }
+        if (await page.evaluate(() => { const n = document.querySelector('.adm-nav'); return n.scrollWidth > n.clientWidth + 1 || [...n.querySelectorAll('.tl')].some(e => e.scrollWidth > e.clientWidth + 1); })) pb.push('la barre du bas déborde');
+        if (await page.locator('.adm-todo').count() !== 1) pb.push('le bandeau « paiements à vérifier » manque');
+        if (await page.locator('[data-act=own-act]').count() < 1) pb.push('le bouton « Activer » manque');
+      }
       const name = (s || 'accueil').replace(/[^\w-]+/g, '_').slice(0, 40);
       if (s.startsWith('#/rejoindre/')) {
         const v = await page.locator('#jn-code').inputValue().catch(() => '');
