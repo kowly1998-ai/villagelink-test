@@ -21,7 +21,7 @@
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
 
-  const S = { session: null, user: null, ctx: null, authMode: 'login', authMsg: '' };
+  const S = { session: null, user: null, ctx: null, authMode: 'login', authMsg: '', adminTab: 'ov' };
 
   /* ------------------------------------------------------------------
      Outils
@@ -492,7 +492,7 @@
       const kv = (list) => (list || []).map(r => `<div class="between num"><span>${esc(CUR_LABEL[r.k] && CUR_LABEL[r.k] !== r.k ? r.k + ' (' + CUR_LABEL[r.k] + ')' : r.k)}</span><b>${N(r.n)}</b></div>`).join('');
       const pl = (n, w) => N(n) + NB + w + (n > 1 ? 's' : '');
       const best = (m.monthly || []).reduce((t, r) => (r.amount > t.amount ? r : t), { amount: 0 });
-      return `<section class="card stack"><h2>L’argent qui vous revient</h2>
+      return [`<section class="card stack"><h2>L’argent qui vous revient</h2>
         <div class="stack" style="gap:8px">
           <div class="between num wrap"><span>Encaissé ce mois-ci</span><b>${fcfa(m.month)}</b></div>
           <div class="between num wrap"><span>Revenu régulier par mois</span><b>${fcfa(m.mrr)}</b></div>
@@ -504,15 +504,15 @@
         ${(m.monthly || []).some(r => r.amount) ? bars(m.monthly, r => r.amount, r => mo(r.month), 'Revenus des abonnements par mois sur 12 mois') + `<p class="help num" style="margin:0">Meilleur mois : ${mo(best.month)} ${best.month.slice(0, 4)}, ${fcfa(best.amount)}.</p>` : '<p class="help" style="margin:0">Aucun abonnement payé pour l’instant : le graphique des revenus apparaîtra au premier paiement.</p>'}
         <h3>Essais qui finissent dans 7 jours</h3>
         ${rowsOf(m.trials_ending || [], t => `<div class="item"><div class="body"><div class="t">${esc(t.name)}</div><div class="s wrap num">${t.days ? 'dans ' + pl(t.days, 'jour') : 'aujourd’hui'} · ${dFR(t.trial_ends)} · ${pl(t.members, 'membre')}${t.president ? ' · président : ' + esc(t.president) : ''}</div>${t.phone ? `<a class="btn primary sm" style="margin-top:6px" target="_blank" rel="noopener" href="${esc(waTo(t.phone, relance(t)))}">Relancer sur WhatsApp</a>` : '<div class="s">Numéro du président non renseigné</div>'}</div></div>`) || '<span class="muted">Aucun essai ne finit cette semaine.</span>'}
-      </section>
-      <section class="card stack"><h2>Alertes${nAl ? ` <span class="pill p-red">${N(nAl)}</span>` : ''}</h2>
+      </section>`,
+      `<section class="card stack"><h2>Alertes${nAl ? ` <span class="pill p-red">${N(nAl)}</span>` : ''}</h2>
         ${nAl ? '' : '<span class="muted">Rien à signaler.</span>'}
         ${(al.no_treasurer || []).length ? `<h3>Sans trésorier</h3>${rowsOf(al.no_treasurer, a => line(esc(a.name), pl(a.members, 'membre') + ' · personne ne peut enregistrer les dépenses. Le président peut nommer un ou plusieurs trésoriers', ''))}` : ''}
         ${(al.stuck_expenses || []).length ? `<h3>Dépenses bloquées depuis plus de 7 jours</h3>${rowsOf(al.stuck_expenses, e => line(esc(e.assoc), money(e.amount, e.currency) + ' · ' + esc(e.category || '') + ' · en attente depuis ' + N(e.days) + ' jours', ''))}` : ''}
         ${(al.unpaid || []).length ? `<h3>Essai fini sans paiement</h3>${rowsOf(al.unpaid, a => line(esc(a.name), pl(a.members, 'membre'), `<span class="pill ${a.status === 'grace' ? 'p-late' : 'p-red'}">${a.status === 'grace' ? 'En retard' : 'Lecture seule'}</span>`))}` : ''}
         ${(al.near_tier || []).length ? `<h3>Proche de la taille supérieure</h3>${rowsOf(al.near_tier, a => line(esc(a.name), N(a.members) + ' membres sur ' + N(a.limit) + ' · taille ' + (TIER[a.tier] || a.tier), ''))}` : ''}
-      </section>
-      <section class="card stack"><h2>L’usage réel</h2>
+      </section>`,
+      `<section class="card stack"><h2>L’usage réel</h2>
         <h3>Fonctions utilisées en 30 jours</h3>
         <div class="list">${(u.features || []).slice().sort((p, q) => q.rows - p.rows).map(f => line(esc(f.k), N(f.rows) + ' fois · ' + N(f.assocs) + ' association' + (f.assocs > 1 ? 's' : ''), f.rows ? '' : '<span class="pill p-late">Jamais utilisé</span>')).join('')}</div>
         <h3>Associations endormies (rien depuis 14 jours)</h3>
@@ -523,14 +523,14 @@
         <h3>Nouveaux comptes par semaine</h3>
         ${bars(u.signups || [], r => r.accounts, r => wd(r.week), 'Nouveaux comptes par semaine sur 12 semaines', true)}
         <p class="help" style="margin:0">Nouvelles associations sur 12 semaines : <b>${N((u.signups || []).reduce((t, r) => t + r.assocs, 0))}</b>.</p>
-      </section>
-      <section class="card stack"><h2>Où sont vos clients</h2>
+      </section>`,
+      `<section class="card stack"><h2>Où sont vos clients</h2>
         <h3>Pays d’origine</h3>${kv(wh.origin)}
         <h3>Pays où vit l’association</h3>${kv(wh.residence)}
         <h3>Villes</h3>${kv(wh.city)}
         <h3>Monnaies</h3>${kv(wh.currency)}
-      </section>
-      <section class="card stack"><h2>Santé du service</h2>
+      </section>`,
+      `<section class="card stack"><h2>Santé du service</h2>
         ${gauge(h.db_bytes || 0, h.db_limit || 1, 'Base de données')}
         ${gauge(h.files_bytes || 0, h.files_limit || 1, 'Fichiers (photos, reçus, vocaux)')}
         ${(h.files || []).length ? (h.files || []).map(f => `<div class="between num"><span>${esc({ proofs: 'Reçus', docs: 'Documents', voice: 'Messages vocaux', covers: 'Photos de couverture' }[f.bucket] || f.bucket)}</span><span>${N(f.n)} fichier${f.n > 1 ? 's' : ''} · ${mb(f.bytes)}</span></div>`).join('') : ''}
@@ -538,32 +538,46 @@
         <div class="between num"><span>Dernière sauvegarde</span>${h.last_backup ? `<b>${dFR(h.last_backup)} à ${hm(h.last_backup)}</b>` : '<span class="pill p-late">Aucune enregistrée</span>'}</div>
         ${h.last_backup && (Date.now() - new Date(h.last_backup)) > 9 * 864e5 ? '<p class="err" style="margin:0">Plus de 9 jours sans sauvegarde : vérifiez GitHub.</p>' : ''}
         <span class="muted" style="font-size:14px">${N(h.backups_30d || 0)} sauvegarde${h.backups_30d > 1 ? 's' : ''} en 30 jours (une par semaine prévue).</span>
-      </section>`;
+      </section>`];
     };
     const wk = d.weekly || [], maxA = Math.max(1, ...wk.map(w => w.users));
     const ago = ts => { if (!ts) return 'jamais'; const h = (Date.now() - new Date(ts)) / 3600e3; return h < 1 ? 'il y a moins d’1 h' : h < 24 ? `il y a ${Math.round(h)} h` : `il y a ${Math.round(h / 24)} j`; };
     const health = a => { const h = a.last_activity ? (Date.now() - new Date(a.last_activity)) / 864e5 : 999; return h <= 7 ? ['p-ok', 'Active'] : h <= 30 ? ['p-late', 'Ralentit'] : ['p-red', 'Endormie']; };
     const tile = (v, l, s2) => `<div class="stat"><span class="v num">${v}</span><span class="l">${l}</span>${s2 ? `<span class="l">${s2}</span>` : ''}</div>`;
-    root.innerHTML = `<div class="auth admin" style="max-width:720px">
-      <div class="between"><a class="brand" href="#/bienvenue" style="text-decoration:none;color:inherit"><img class="logo brand-ic" src="icon.svg" alt="" width="44" height="44"><b>Tableau de bord</b></a><button class="btn ghost sm" data-act="reload">Actualiser</button></div>
-      <p class="muted" style="margin:0;font-size:14px">Chiffres de toutes les associations, au ${dFR(d.generated_at)} à ${hm(d.generated_at)}.</p>
-      <div class="grid2">
-        ${tile(N(d.associations), 'Associations', d.associations_30d ? '+' + N(d.associations_30d) + ' en 30 jours' : 'aucune nouvelle en 30 jours')}
-        ${tile(N(d.members), 'Membres', N(d.members_on_app) + ' sur l’application (' + pc(d.members_on_app, d.members) + NB + '%)')}
-        ${tile(N(d.active_users_7d), 'Actifs cette semaine', N(d.active_users_30d) + ' sur 30 jours')}
-        ${tile(N(d.accounts), 'Comptes créés', d.accounts_30d ? '+' + N(d.accounts_30d) + ' en 30 jours' : '')}
-        ${tile(N(d.tx_30d), 'Opérations en 30 jours', '')}
-        ${tile(N(d.push_devices), 'Téléphones avec rappels', '')}
-      </div>
-      ${(d.volume || []).length ? `<section class="card stack"><h2>Argent suivi dans VillageLink</h2>${d.volume.map(v => `<div class="between num"><span>Encaissé en ${esc(CUR_LABEL[v.currency] || v.currency)}</span><b>${money(v.total_in || 0, v.currency)}</b></div>`).join('')}</section>` : ''}
-      <section class="card stack"><h2>Personnes actives par semaine</h2>
-        ${wk.length ? `<div class="wkbars" role="img" aria-label="Personnes actives par semaine sur 12 semaines">${wk.map(w => `<div class="wk"><span class="n num">${w.users}</span><i style="height:${Math.max(4, Math.round(w.users / maxA * 100))}%"></i><small>${new Date(w.week + 'T12:00:00').getDate()}/${new Date(w.week + 'T12:00:00').getMonth() + 1}</small></div>`).join('')}</div>` : '<span class="muted">Pas encore d’activité.</span>'}
-        <p class="help">Une personne est active quand elle fait une action (paiement, message, vote…) dans la semaine.</p></section>
-      ${ins ? insightsHtml(ins) : ''}
-      ${subs ? subsHtml(subs) : ''}
-      <h2>Associations</h2>
-      <div class="list">${(d.list || []).map(a => { const [cl, lb] = health(a); return `<div class="item"><div class="body"><div class="t">${esc(a.name)}</div><div class="s wrap num">${N(a.members)} membre${a.members > 1 ? 's' : ''} · ${N(a.on_app)} sur l’app${a.pending ? ' · ' + N(a.pending) + ' en attente' : ''} · ${N(a.actions_30d)} actions en 30 j · dernière ${ago(a.last_activity)}</div><div class="s wrap num">${esc([a.village, a.residence_city].filter(Boolean).join(' · '))} · créée le ${dFR(a.created_at)} · solde ${money(a.balance, a.currency)}</div></div><span class="pill ${cl}">${lb}</span></div>`; }).join('') || '<div class="empty">Aucune association.</div>'}</div>
-      <a class="link" href="#/bienvenue">Revenir à mes associations</a></div>`;
+    const P = ins ? insightsHtml(ins) : ['', '', '', '', ''], m0 = (ins && ins.money) || {}, mon = m0.monthly || [];
+    const spark = vals => { const mx = Math.max(1, ...vals), n = Math.max(1, vals.length - 1); const pts = vals.map((v, i) => `${Math.round(i / n * 100)},${Math.round(30 - v / mx * 28)}`).join(' '); return `<svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`; };
+    const kpi = (ic, l, v, s2, sp) => `<div class="kpi"><div class="kpi-h"><span class="ic">${ic}</span><span class="l">${l}</span></div><span class="v num">${v}</span>${s2 ? `<span class="s">${s2}</span>` : ''}${sp || ''}</div>`;
+    const fc = v => money(v || 0, 'XOF');
+    const TABS = [['ov', 'Accueil', I.home], ['money', 'Argent', I.wallet], ['usage', 'Usage', I.users], ['assoc', 'Associations', I.list], ['health', 'Service', I.gear]];
+    const cur = TABS.some(t => t[0] === S.adminTab) ? S.adminTab : 'ov';
+    const pan = (k, html) => `<div class="adm-pan stack" data-pan="${k}"${k === cur ? '' : ' hidden'}>${html}</div>`;
+    root.innerHTML = `<div class="admin adm-wrap">
+      <nav class="adm-nav" aria-label="Rubriques du tableau"><a class="adm-brand" href="#/bienvenue"><img class="logo brand-ic" src="icon.svg" alt="" width="40" height="40"><span><b>VillageLink</b><small>Propriétaire</small></span></a>
+        ${TABS.map(t => `<button class="adm-tab" data-act="adm-tab" data-k="${t[0]}"${t[0] === cur ? ' aria-current="page"' : ''}><span class="ic">${t[2]}</span><span class="tl">${t[1]}</span></button>`).join('')}
+        <a class="adm-back" href="#/bienvenue">Mes associations</a></nav>
+      <div class="adm-main stack">
+        <div class="between"><div><h1 class="adm-h">Bonjour Alpha 👋</h1><p class="muted" style="margin:0;font-size:14px">Chiffres de toutes les associations, au ${dFR(d.generated_at)} à ${hm(d.generated_at)}.</p></div><button class="btn ghost sm" data-act="reload">Actualiser</button></div>
+        <div class="kpis">
+          ${kpi(I.bank, 'Associations', N(d.associations), d.associations_30d ? '+' + N(d.associations_30d) + ' en 30 jours' : 'aucune nouvelle en 30 jours')}
+          ${kpi(I.wallet, 'Encaissé ce mois-ci', fc(m0.month), 'Abonnements reçus', mon.length ? spark(mon.map(r => r.amount)) : '')}
+          ${kpi(I.clock, 'Essais en cours', N((m0.status || {}).trial || 0), (m0.trials_ending || []).length ? N(m0.trials_ending.length) + ' finissent dans 7 jours' : 'aucun ne finit cette semaine')}
+          ${kpi(I.swap, 'Revenu régulier', fc(m0.mrr), 'par mois')}
+        </div>
+        ${pan('ov', `<div class="grid2">
+          ${tile(N(d.members), 'Membres', N(d.members_on_app) + ' sur l’application (' + pc(d.members_on_app, d.members) + NB + '%)')}
+          ${tile(N(d.active_users_7d), 'Actifs cette semaine', N(d.active_users_30d) + ' sur 30 jours')}
+          ${tile(N(d.accounts), 'Comptes créés', d.accounts_30d ? '+' + N(d.accounts_30d) + ' en 30 jours' : '')}
+          ${tile(N(d.tx_30d), 'Opérations en 30 jours', N(d.push_devices) + ' téléphones avec rappels')}
+        </div>
+        <section class="card stack"><h2>Personnes actives par semaine</h2>
+          ${wk.length ? `<div class="wkbars" role="img" aria-label="Personnes actives par semaine sur 12 semaines">${wk.map(w => `<div class="wk"><span class="n num">${w.users}</span><i style="height:${Math.max(4, Math.round(w.users / maxA * 100))}%"></i><small>${new Date(w.week + 'T12:00:00').getDate()}/${new Date(w.week + 'T12:00:00').getMonth() + 1}</small></div>`).join('')}</div>` : '<span class="muted">Pas encore d’activité.</span>'}
+          <p class="help">Une personne est active quand elle fait une action (paiement, message, vote…) dans la semaine.</p></section>
+        ${P[1]}`)}
+        ${pan('money', `${P[0]}${(d.volume || []).length ? `<section class="card stack"><h2>Argent suivi dans VillageLink</h2>${d.volume.map(v => `<div class="between num"><span>Encaissé en ${esc(CUR_LABEL[v.currency] || v.currency)}</span><b>${money(v.total_in || 0, v.currency)}</b></div>`).join('')}</section>` : ''}${subs ? subsHtml(subs) : ''}`)}
+        ${pan('usage', `${P[2]}${P[3]}`)}
+        ${pan('assoc', `<h2>Associations</h2><div class="list">${(d.list || []).map(a => { const [cl, lb] = health(a); return `<div class="item"><div class="body"><div class="t">${esc(a.name)}</div><div class="s wrap num">${N(a.members)} membre${a.members > 1 ? 's' : ''} · ${N(a.on_app)} sur l’app${a.pending ? ' · ' + N(a.pending) + ' en attente' : ''} · ${N(a.actions_30d)} actions en 30 j · dernière ${ago(a.last_activity)}</div><div class="s wrap num">${esc([a.village, a.residence_city].filter(Boolean).join(' · '))} · créée le ${dFR(a.created_at)} · solde ${money(a.balance, a.currency)}</div></div><span class="pill ${cl}">${lb}</span></div>`; }).join('') || '<div class="empty">Aucune association.</div>'}</div>`)}
+        ${pan('health', P[4])}
+      </div></div>`;
   }
 
   const delAcctBox = () => `<details class="card more" id="del-acct"><summary>Supprimer mon compte</summary>
@@ -2760,6 +2774,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
         if (r.error) { b.disabled = false; throw r.error; }
       }
       else if (act === 'signout') { await pushOff(true).catch(() => {}); clearOfflineData(); await sb.auth.signOut(); S.ctx = null; S.authMode = 'login'; S.authMsg = ''; S.session = null; S.user = null; location.hash = '#/'; renderAuth(); }
+      else if (act === 'adm-tab') { S.adminTab = b.dataset.k; document.querySelectorAll('.adm-pan').forEach(x => { x.hidden = x.dataset.pan !== S.adminTab; }); document.querySelectorAll('.adm-tab').forEach(x => { if (x.dataset.k === S.adminTab) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); window.scrollTo(0, 0); }
       else if (act === 'reload') location.reload();
       else if (act === 'invited') { if (S.ctx) store.set('vl:invited:' + S.ctx.assoc.id, '1'); }   // le lien WhatsApp s'ouvre normalement
       else if (act === 'own-act') { must(await sb.rpc('owner_activate', { p_request: Number(b.dataset.id), p_until: b.dataset.until })); toast('Abonnement activé jusqu’au ' + dFR(b.dataset.until)); renderAdmin(); }
