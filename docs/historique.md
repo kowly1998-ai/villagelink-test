@@ -34,3 +34,5 @@ Déplacé de CLAUDE.md pour le garder court. Lire ici avant de modifier une règ
 - **Mis de côté** : paiement mobile directement dans l'app (agrégateurs type SasPay).
 - **Plus tard** : publication sur le Play Store.
 - La colonne `associations.plan` existe déjà pour de futures offres.
+
+- v2.5.1 (test, 10/12/2026) : tableau du propriétaire protégé par un code à 6 chiffres (MFA TOTP de Supabase). Nouvelle fonction `owner_mfa_ok()` (propriétaire ET session `aal2`) qui remplace le contrôle `app_admins` dans les 10 fonctions `owner_*` (migration `v2_5_1_owner_mfa`, par boucle sur la définition en place) ; `am_owner` reste au niveau aal1. Dans app.js, `ownerMfaGate()` avant `renderAdmin` : inscription (lien `otpauth://`, clé à copier, code QR) puis `challengeAndVerify`. Testé sur la base de test : propriétaire aal1 refusé, aal2 accepté, autre compte refusé. Retour arrière : remplacer `public.owner_mfa_ok()` par `exists (select 1 from app_admins where user_id = auth.uid())`. **Toute nouvelle fonction du propriétaire doit utiliser `owner_mfa_ok()`.**

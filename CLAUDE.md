@@ -10,7 +10,7 @@ transparentes, projets, annonces, réunions et discussion.
   Claude écrit, vérifie et met en ligne le code.
 - Répondre en français simple, sans jargon. À la fin de chaque changement, dire précisément
   quoi tester sur le téléphone.
-- Version actuelle : **2.5.0 (site de test et vraie app, mise en ligne le 03/12/2026, PR 35 : nouveau tableau du propriétaire, menu à gauche, 4 cartes en haut, 5 rubriques)** (design v2, suspension d'association, photo de couverture, nouvelle icône, export CSV, rapport annuel, feuille de présence, verrou par code).
+- Version actuelle : **2.5.1 sur le site de test (10/12/2026 : code à 6 chiffres pour le tableau du propriétaire) ; vraie app en 2.5.0 (03/12/2026, PR 35)** (design v2, suspension d'association, photo de couverture, nouvelle icône, export CSV, rapport annuel, feuille de présence, verrou par code).
 
 ## Stack
 
