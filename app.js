@@ -1107,7 +1107,7 @@
   }
   function relanceText(m, d) {
     const a = S.ctx.assoc;
-    return `Bonjour ${m.full_name}, petit rappel de l’association « ${a.name} » : votre cotisation (${d.owed.map(pFR).join(', ')}) reste à régler, soit ${money(d.remaining)}. Merci de voir le trésorier. Merci pour le village !`;
+    return `Bonjour ${m.full_name}, petit rappel de l’association « ${a.name} » : votre cotisation (${monthsLabel(d.owed)}) reste à régler, soit ${money(d.remaining)}. Merci de voir le trésorier. Merci pour le village !`;
   }
 
   function memberForm(m) {
@@ -1178,7 +1178,7 @@
           <form class="stack" data-form="rejectclaim" data-id="${c.id}" id="rjc-${c.id}" hidden style="margin-top:8px" novalidate><div class="field"><label for="rjc-r-${c.id}">Motif du refus</label><input id="rjc-r-${c.id}" name="reason" placeholder="Ex. rien reçu sur Wave"></div><p class="err" hidden></p><button class="btn danger sm" type="submit">Refuser ce paiement</button></form></div></div>`; }).join('') || '<div class="empty">Aucun paiement à confirmer.</div>'}</div>`;
     } else if (f === 'late') {
       const done = relDone();
-      const row = (m, ps) => { const d = dues(m); return `<div class="item"><div class="av">${esc(initials(m.full_name))}</div><div class="body"><a class="t" href="${B()}/m/${m.id}" style="display:block;text-decoration:none">${esc(m.full_name)}</a><div class="s wrap num">${ps(d).map(pFR).join(', ')} · reste ${money(d.remaining)}</div><span class="pill p-ok" style="width:max-content;margin-top:6px" data-rel-pill="${m.id}"${done.has(m.id) ? '' : ' hidden'}>Relancé aujourd’hui</span><div class="row" style="margin-top:8px;flex-wrap:wrap">${canCollectFor(m) ? `<a class="btn primary sm" href="${B()}/encaisser?m=${m.id}">Encaisser</a>` : ''}<a class="btn wa sm" target="_blank" rel="noopener" data-act="relance" data-id="${m.id}" href="${waTo(m.phone, relanceText(m, d))}">${I.wa} Relancer</a></div></div></div>`; };
+      const row = (m, ps) => { const d = dues(m); return `<div class="item"><div class="av">${esc(initials(m.full_name))}</div><div class="body"><a class="t" href="${B()}/m/${m.id}" style="display:block;text-decoration:none">${esc(m.full_name)}</a><div class="s wrap num">${monthsLabel(ps(d))} · reste ${money(d.remaining)}</div><span class="pill p-ok" style="width:max-content;margin-top:6px" data-rel-pill="${m.id}"${done.has(m.id) ? '' : ' hidden'}>Relancé aujourd’hui</span><div class="row" style="margin-top:8px;flex-wrap:wrap">${canCollectFor(m) ? `<a class="btn primary sm" href="${B()}/encaisser?m=${m.id}">Encaisser</a>` : ''}<a class="btn wa sm" target="_blank" rel="noopener" data-act="relance" data-id="${m.id}" href="${waTo(m.phone, relanceText(m, d))}">${I.wa} Relancer</a></div></div></div>`; };
       const unpaid = late.length ? [] : activeMembers().filter(m => dues(m).remaining > 0);
       const targets = late.length ? late : unpaid;
       const office = ['president', 'vice_president'].includes(S.ctx.me.role) || canCollectAny();
