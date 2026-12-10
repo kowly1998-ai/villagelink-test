@@ -918,6 +918,8 @@
           ? `<li class="ok"><span class="st-ic" aria-hidden="true">✓</span><span class="body"><span class="tt">${t}</span><span class="ss">Fait</span></span></li>`
           : `<li><a href="${B()}/${href}"><span class="st-ic num" aria-hidden="true">${i + 1}</span><span class="body"><span class="tt">${t}</span><span class="ss">À faire · ${sx}</span></span><span class="chev">${I.chev}</span></a></li>`).join('')}</ol></section>`;
     })() : '';
+    // Rappels (v2.6.0) : invitation à activer les notifications, remplie après l'affichage (drawPushAsk).
+    const pushAsk = hasFees() && feeOf(me) > 0 ? '<div id="push-ask"></div>' : '';
     const nClaims = isRO() ? 0 : claimsToConfirm().length;
     const todos = [
       nClaims ? todo(`${B()}/cotisations?f=claims`, I.clock, `${nClaims} paiement${nClaims > 1 ? 's' : ''} à confirmer`, 'Vérifiez dans votre Wave ou Orange Money.', true) : '',
@@ -959,9 +961,9 @@
           <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="paynum-ok" data-at="${esc(pn.updated_at)}">Ce sont les bons numéros</button><a class="btn ghost" href="${B()}/parametres">Corriger</a></div></section>`;
       })() : '';
     let L, R;
-    if (pres) { L = [greet, firstSteps, payAlert, presCash, status, todos, where, monthCard]; R = [projCard, pollCard, meetCard, colCards, opsCard, actCard]; }
-    else if (trea) { L = [greet, status, todos, monthCard, shortcuts, pollCard, meetCard, colCards]; R = [cash, lateCard, opsCard, projCard, actCard]; }
-    else { L = [greet, status, todos, cash, pollCard, meetCard, colCards, projCard]; R = [opsCard, actCard]; }
+    if (pres) { L = [greet, firstSteps, payAlert, presCash, status, pushAsk, todos, where, monthCard]; R = [projCard, pollCard, meetCard, colCards, opsCard, actCard]; }
+    else if (trea) { L = [greet, status, pushAsk, todos, monthCard, shortcuts, pollCard, meetCard, colCards]; R = [cash, lateCard, opsCard, projCard, actCard]; }
+    else { L = [greet, status, pushAsk, todos, cash, pollCard, meetCard, colCards, projCard]; R = [opsCard, actCard]; }
     return `${coverBanner}<div class="home-grid"><div class="home-l">${L.join('')}</div><div class="home-r">${R.join('')}</div></div>`;
   };
 
@@ -1089,6 +1091,20 @@
       <form class="stack" data-form="exend" id="exend" hidden novalidate><div class="field"><label for="ex-l">Dernier mois dispensé</label><input id="ex-l" name="last" type="month" value="${addMonth(cur, -1)}"><p class="help">Il cotise de nouveau à partir du mois suivant.</p></div><input type="hidden" name="id"><p class="err" hidden></p><button class="btn primary block" type="submit">Mettre fin à la dispense</button></form></section>`;
   }
 
+  // Relance en série (v2.6.0) : le bureau relance les retardataires un par un sur WhatsApp, message
+  // déjà écrit. Ce téléphone retient qui a été relancé aujourd'hui (vl:relance:<asso>:<jour>).
+  const relKey = () => 'vl:relance:' + S.ctx.assoc.id + ':' + todayISO();
+  const relDone = () => { try { return new Set(JSON.parse(store.get(relKey()) || '[]')); } catch (e) { return new Set(); } };
+  const relMark = id => { const x = relDone(); x.add(id); store.set(relKey(), JSON.stringify([...x].slice(-1000))); };
+  function relanceCard(targets) {
+    const done = relDone(), left = targets.filter(m => !done.has(m.id)), n = targets.length - left.length, next = left[0];
+    return `<section class="card stack" id="relance-serie"><div class="between"><h2>Relancer tout le monde</h2><span class="pill ${next ? 'p-blue' : 'p-ok'} num">${n} sur ${targets.length}</span></div>
+      <div class="bar"><i style="width:${pct(n, targets.length)}%"></i></div>
+      ${next ? `<p class="muted" style="margin:0;font-size:15px">Chaque appui ouvre WhatsApp avec le message déjà écrit. Envoyez-le, revenez ici, puis passez au suivant.</p>
+        <p class="wrap num" style="margin:0">Suivant : <b>${esc(next.full_name)}</b> · ${money(dues(next).remaining)}${next.phone ? '' : '<br><span class="muted" style="font-size:14px">Pas de numéro : choisissez son contact dans WhatsApp.</span>'}</p>
+        <a class="btn wa block" target="_blank" rel="noopener" data-act="relance" data-id="${next.id}" href="${waTo(next.phone, relanceText(next, dues(next)))}">${I.wa} Relancer le suivant</a>`
+      : '<p style="margin:0">Tout le monde a été relancé aujourd’hui depuis ce téléphone.</p>'}</section>`;
+  }
   function relanceText(m, d) {
     const a = S.ctx.assoc;
     return `Bonjour ${m.full_name}, petit rappel de l’association « ${a.name} » : votre cotisation (${d.owed.map(pFR).join(', ')}) reste à régler, soit ${money(d.remaining)}. Merci de voir le trésorier. Merci pour le village !`;
@@ -1161,10 +1177,15 @@
           ${c.created_by === S.user.id || m.user_id === S.user.id ? '<p class="help" style="margin:8px 0 0">C’est votre propre paiement : un autre membre du bureau doit le confirmer.</p>' : `<div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn primary sm" data-act="claim-ok" data-id="${c.id}">Confirmer la réception</button><button class="btn ghost sm" data-act="claim-no" data-id="${c.id}">Refuser</button></div>`}
           <form class="stack" data-form="rejectclaim" data-id="${c.id}" id="rjc-${c.id}" hidden style="margin-top:8px" novalidate><div class="field"><label for="rjc-r-${c.id}">Motif du refus</label><input id="rjc-r-${c.id}" name="reason" placeholder="Ex. rien reçu sur Wave"></div><p class="err" hidden></p><button class="btn danger sm" type="submit">Refuser ce paiement</button></form></div></div>`; }).join('') || '<div class="empty">Aucun paiement à confirmer.</div>'}</div>`;
     } else if (f === 'late') {
-      const row = (m, ps) => { const d = dues(m); return `<div class="item"><div class="av">${esc(initials(m.full_name))}</div><div class="body"><a class="t" href="${B()}/m/${m.id}" style="display:block;text-decoration:none">${esc(m.full_name)}</a><div class="s wrap num">${ps(d).map(pFR).join(', ')} · reste ${money(d.remaining)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${canCollectFor(m) ? `<a class="btn primary sm" href="${B()}/encaisser?m=${m.id}">Encaisser</a>` : ''}<a class="btn wa sm" target="_blank" rel="noopener" href="${waTo(m.phone, relanceText(m, d))}">${I.wa} Relancer</a></div></div></div>`; };
+      const done = relDone();
+      const row = (m, ps) => { const d = dues(m); return `<div class="item"><div class="av">${esc(initials(m.full_name))}</div><div class="body"><a class="t" href="${B()}/m/${m.id}" style="display:block;text-decoration:none">${esc(m.full_name)}</a><div class="s wrap num">${ps(d).map(pFR).join(', ')} · reste ${money(d.remaining)}</div><span class="pill p-ok" style="width:max-content;margin-top:6px" data-rel-pill="${m.id}"${done.has(m.id) ? '' : ' hidden'}>Relancé aujourd’hui</span><div class="row" style="margin-top:8px;flex-wrap:wrap">${canCollectFor(m) ? `<a class="btn primary sm" href="${B()}/encaisser?m=${m.id}">Encaisser</a>` : ''}<a class="btn wa sm" target="_blank" rel="noopener" data-act="relance" data-id="${m.id}" href="${waTo(m.phone, relanceText(m, d))}">${I.wa} Relancer</a></div></div></div>`; };
       const unpaid = late.length ? [] : activeMembers().filter(m => dues(m).remaining > 0);
-      list = late.length ? `<div class="list">${late.map(m => row(m, d => d.late)).join('')}</div>`
-        : unpaid.length ? `<p class="note" style="margin:0">Personne n’est en retard. ${unpaid.length > 1 ? unpaid.length + ' membres n’ont' : '1 membre n’a'} pas encore payé :</p><div class="list">${unpaid.map(m => row(m, d => d.owed)).join('')}</div>`
+      const targets = late.length ? late : unpaid;
+      const office = ['president', 'vice_president'].includes(S.ctx.me.role) || canCollectAny();
+      S.relTargets = targets.map(m => m.id);
+      const serie = office && targets.length > 1 ? relanceCard(targets) : '';
+      list = late.length ? `${serie}<div class="list">${late.map(m => row(m, d => d.late)).join('')}</div>`
+        : unpaid.length ? `<p class="note" style="margin:0">Personne n’est en retard. ${unpaid.length > 1 ? unpaid.length + ' membres n’ont' : '1 membre n’a'} pas encore payé :</p>${serie}<div class="list">${unpaid.map(m => row(m, d => d.owed)).join('')}</div>`
         : '<div class="list"><div class="empty">Tout le monde est à jour.</div></div>';
     } else {
       const recent = must(await sb.from('transactions').select('*').eq('association_id', a.id).eq('category', 'Cotisations').order('id', { ascending: false }).limit(40));
@@ -2308,6 +2329,19 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     if (!j.sent) fail('Ce téléphone n’est plus inscrit. Désactivez puis réactivez les rappels.');
   }
   AFTER.plus = () => { drawPush(); };
+  // Rappels (v2.6.0) : carte sur l'accueil tant que ce téléphone ne reçoit pas les rappels.
+  // « Plus tard » la cache 30 jours (vl:pushask:<compte>). Rien si le navigateur ne sait pas
+  // recevoir de notifications ou si elles sont bloquées (Mon profil l'explique).
+  const pushAskKey = () => 'vl:pushask:' + (S.user ? S.user.id : '');
+  async function drawPushAsk() {
+    const box = $('#push-ask'); if (!box) return;
+    if (!pushSupported() || Notification.permission === 'denied') return;
+    const later = Number(store.get(pushAskKey()) || 0); if (later && Date.now() - later < 30 * 864e5) return;
+    let sub = null; try { sub = await pushSub(); } catch (e) { return; }
+    if (sub || !box.isConnected) return;
+    box.innerHTML = `<section class="card stack push-ask"><h2>Recevez vos rappels de cotisation</h2><p class="muted" style="margin:0;font-size:15px">Une notification sur ce téléphone 3 jours avant l’échéance, le jour même, et en cas de retard. Vous n’oubliez plus votre cotisation.</p><div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="pushon-ask">Activer les rappels</button><button class="btn ghost" data-act="pushlater">Plus tard</button></div></section>`;
+  }
+  AFTER.home = () => { drawPushAsk(); };
 
   /* Langue : français ou pular (traduction des textes affichés) -------- */
   const LANGS = [['fr', 'Français'], ['ff', 'Pular (essai)']];
@@ -2904,6 +2938,17 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
         toast('Document retiré'); route();
       }
       else if (act === 'print') { window.print(); }
+      else if (act === 'pushon-ask') { b.disabled = true; try { await pushOn(); toast('Rappels activés sur ce téléphone'); const x = $('#push-ask'); if (x) x.innerHTML = ''; } finally { b.disabled = false; } }
+      else if (act === 'pushlater') { store.set(pushAskKey(), String(Date.now())); const x = $('#push-ask'); if (x) x.innerHTML = ''; toast('Vous pourrez les activer dans Mon profil'); }
+      else if (act === 'relance') {   // le lien WhatsApp s'ouvre normalement ; la carte se met à jour juste après
+        if (!S.ctx) return;
+        const id = b.dataset.id; relMark(id);
+        setTimeout(() => {
+          document.querySelectorAll('[data-rel-pill]').forEach(x => { if (x.dataset.relPill === id) x.hidden = false; });
+          const box = $('#relance-serie'); const ms = (S.relTargets || []).map(k => S.ctx && S.ctx.byId.get(k)).filter(Boolean);
+          if (box && ms.length) box.outerHTML = relanceCard(ms);
+        }, 400);
+      }
       else if (act === 'pushon') { b.disabled = true; try { await pushOn(); toast('Rappels activés sur ce téléphone'); } finally { drawPush(); } }
       else if (act === 'pushoff') { b.disabled = true; try { await pushOff(false); toast('Rappels désactivés'); } finally { drawPush(); } }
       else if (act === 'pushtest') { b.disabled = true; try { await pushTest(); toast('Notification envoyée'); } finally { b.disabled = false; } }
