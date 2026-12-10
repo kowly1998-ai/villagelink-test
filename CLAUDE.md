@@ -10,12 +10,12 @@ transparentes, projets, annonces, réunions et discussion.
   Claude écrit, vérifie et met en ligne le code.
 - Répondre en français simple, sans jargon. À la fin de chaque changement, dire précisément
   quoi tester sur le téléphone.
-- Version actuelle : **2.6.0 sur le site de test (10/12/2026 : rappels de cotisation justes, carte « Recevez vos rappels », relance WhatsApp en série ; 2.5.1 : code à 6 chiffres pour le tableau du propriétaire) ; vraie app en 2.5.0 (03/12/2026, PR 35)** (design v2, suspension d'association, photo de couverture, nouvelle icône, export CSV, rapport annuel, feuille de présence, verrou par code).
+- Version actuelle : **2.7.0 sur le site de test (10/12/2026 : connexion par numéro de téléphone avec code WhatsApp, fonction `send-sms`) ; 2.6.0 (10/12/2026 : rappels de cotisation justes, carte « Recevez vos rappels », relance WhatsApp en série ; 2.5.1 : code à 6 chiffres pour le tableau du propriétaire) ; vraie app en 2.5.0 (03/12/2026, PR 35)** (design v2, suspension d'association, photo de couverture, nouvelle icône, export CSV, rapport annuel, feuille de présence, verrou par code).
 
 ## Stack
 
 - HTML, CSS et JavaScript **sans compilation** : pas de npm, pas de framework, pas de build.
-- **Supabase** (projet `ncghmfwfnzgdddnqgnnl`) : connexion email + mot de passe ou Google (client OAuth du projet Google Cloud `villagelink-512200`, `signInWithOAuth`), Postgres avec
+- **Supabase** (projet `ncghmfwfnzgdddnqgnnl`) : connexion email + mot de passe, Google, ou numéro de téléphone avec code WhatsApp (v2.7.0 test : hook « Send SMS » → fonction `send-sms`, API WhatsApp Cloud de Meta) (client OAuth du projet Google Cloud `villagelink-512200`, `signInWithOAuth`), Postgres avec
   RLS, stockage de fichiers.
 - `supabase-js` **2.45.4** chargé depuis jsDelivr (version figée).
 - Hébergement : **GitHub Pages** depuis la branche `main`. Un push sur `main` = mise en ligne.
