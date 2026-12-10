@@ -474,11 +474,21 @@
     const done = (fl.data.totp || []).find(f => f.status === 'verified');
     let factorId = done && done.id, setup = '';
     if (!done) {
-      for (const f of (fl.data.all || [])) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id });
-      const en = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'VillageLink propriétaire' });
-      if (en.error) { root.innerHTML = `<div class="auth"><section class="card stack"><h2>Code de sécurité</h2><p class="muted" style="margin:0">Impossible de préparer le code : ${esc(en.error.message)}</p><a class="btn" href="#/bienvenue">Retour</a></section></div>`; return false; }
-      factorId = en.data.id;
-      const t = en.data.totp || {};
+      // La clé reste la même si l'on quitte la page pour l'appli de codes puis qu'on revient :
+      // on garde l'inscription en cours (vl:mfa) tant que Supabase la connaît encore.
+      let keep = null;
+      try { keep = JSON.parse(sessionStorage.getItem('vl:mfa') || 'null'); } catch (e) { keep = null; }
+      const pending = (fl.data.all || []).filter(f => f.status !== 'verified');
+      let t;
+      if (keep && keep.id && pending.some(f => f.id === keep.id)) {
+        factorId = keep.id; t = keep.totp || {};
+      } else {
+        for (const f of pending) await sb.auth.mfa.unenroll({ factorId: f.id });
+        const en = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'VillageLink propriétaire' });
+        if (en.error) { root.innerHTML = `<div class="auth"><section class="card stack"><h2>Code de sécurité</h2><p class="muted" style="margin:0">Impossible de préparer le code : ${esc(en.error.message)}</p><a class="btn" href="#/bienvenue">Retour</a></section></div>`; return false; }
+        factorId = en.data.id; t = en.data.totp || {};
+        try { sessionStorage.setItem('vl:mfa', JSON.stringify({ id: factorId, totp: { secret: t.secret, uri: t.uri, qr_code: t.qr_code } })); } catch (e) { /* ignoré */ }
+      }
       const qrRaw = String(t.qr_code || ''), qrSvg = qrRaw.replace(/^data:image\/svg\+xml;utf-?8,/, '');
       const qrSrc = qrSvg.startsWith('<') ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qrSvg) : qrRaw;
       setup = `<p style="margin:0">Pour protéger ce tableau, installez une appli de codes (Google Authenticator ou Microsoft Authenticator), puis ajoutez VillageLink :</p>
@@ -490,6 +500,7 @@
     root.innerHTML = `<div class="auth"><form class="card stack" id="mfaForm"><h2>Code de sécurité</h2>${setup}
       <label for="mfaCode">Code à 6 chiffres affiché dans l'appli</label>
       <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required style="font-size:24px;letter-spacing:6px;text-align:center">
+      <p class="muted" style="margin:0;font-size:14px">Le code change toutes les 30 secondes : tapez celui affiché en ce moment.</p>
       <p class="muted" id="mfaMsg" style="margin:0" role="status"></p>
       <button class="btn primary" type="submit">Valider</button>
       <a class="btn" href="#/bienvenue">Annuler</a></form></div>`;
@@ -501,6 +512,7 @@
       msg.textContent = 'Vérification…';
       const v = await sb.auth.mfa.challengeAndVerify({ factorId, code });
       if (v.error) { msg.textContent = 'Code incorrect ou expiré. Réessayez avec le code affiché maintenant.'; return; }
+      try { sessionStorage.removeItem('vl:mfa'); } catch (e) { /* ignoré */ }
       renderAdmin();
     });
     document.getElementById('mfaCode').focus();
@@ -2986,6 +2998,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
 
   /* Mode hors ligne : un service worker garde une copie de l'application et des dernières données lues. */
   function clearOfflineData() {
+    try { sessionStorage.removeItem('vl:mfa'); } catch (e) { /* ignoré */ }
     try { localStorage.removeItem('vl:pin'); localStorage.removeItem('vl:pin:try'); localStorage.removeItem('vl:join'); } catch (e) { /* rien */ }
     try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('vl-clear'); } catch (e) { /* rien */ }
     try { if (window.caches) caches.delete('vl-data-v1'); } catch (e) { /* rien */ }
