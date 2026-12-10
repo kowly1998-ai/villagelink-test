@@ -461,10 +461,57 @@
      Accueil sans association : créer ou rejoindre
   ------------------------------------------------------------------ */
   // Tableau de bord du propriétaire : totaux globaux, aucune donnée personnelle.
+  // Code à 6 chiffres (MFA TOTP de Supabase) avant le tableau du propriétaire : la base refuse
+  // les fonctions owner_* tant que la session n'est pas au niveau aal2 (v2.5.1, owner_mfa_ok).
+  const adminDenied = () => { root.innerHTML = `<div class="auth"><section class="card stack"><h2>Accès réservé</h2><p class="muted" style="margin:0">Ce tableau de bord est réservé au propriétaire de VillageLink.</p><a class="btn primary" href="#/bienvenue">Mes associations</a></section></div>`; };
+  async function ownerMfaGate() {
+    const lv = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (!lv.error && lv.data && lv.data.currentLevel === 'aal2') return true;
+    const own = await sb.rpc('am_owner');
+    if (own.error || !own.data) { adminDenied(); return false; }
+    const fl = await sb.auth.mfa.listFactors();
+    if (fl.error) { adminDenied(); return false; }
+    const done = (fl.data.totp || []).find(f => f.status === 'verified');
+    let factorId = done && done.id, setup = '';
+    if (!done) {
+      for (const f of (fl.data.all || [])) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id });
+      const en = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'VillageLink propriétaire' });
+      if (en.error) { root.innerHTML = `<div class="auth"><section class="card stack"><h2>Code de sécurité</h2><p class="muted" style="margin:0">Impossible de préparer le code : ${esc(en.error.message)}</p><a class="btn" href="#/bienvenue">Retour</a></section></div>`; return false; }
+      factorId = en.data.id;
+      const t = en.data.totp || {};
+      const qrRaw = String(t.qr_code || ''), qrSvg = qrRaw.replace(/^data:image\/svg\+xml;utf-?8,/, '');
+      const qrSrc = qrSvg.startsWith('<') ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qrSvg) : qrRaw;
+      setup = `<p style="margin:0">Pour protéger ce tableau, installez une appli de codes (Google Authenticator ou Microsoft Authenticator), puis ajoutez VillageLink :</p>
+        <a class="btn" href="${esc(t.uri || '')}">Ouvrir dans l'appli de codes</a>
+        <p class="muted" style="margin:0;font-size:14px">Ou, dans l'appli, choisissez « Saisir une clé » et copiez cette clé :</p>
+        <code class="num" style="word-break:break-all;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">${esc(t.secret || '')}</code>
+        ${qrSrc ? `<p class="muted" style="margin:0;font-size:14px">Depuis un autre appareil, vous pouvez aussi scanner ce code :</p><img alt="Code QR à scanner" src="${esc(qrSrc)}" width="180" height="180" style="background:#fff;border-radius:8px;padding:6px">` : ''}`;
+    }
+    root.innerHTML = `<div class="auth"><form class="card stack" id="mfaForm"><h2>Code de sécurité</h2>${setup}
+      <label for="mfaCode">Code à 6 chiffres affiché dans l'appli</label>
+      <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required style="font-size:24px;letter-spacing:6px;text-align:center">
+      <p class="muted" id="mfaMsg" style="margin:0" role="status"></p>
+      <button class="btn primary" type="submit">Valider</button>
+      <a class="btn" href="#/bienvenue">Annuler</a></form></div>`;
+    const form = document.getElementById('mfaForm');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const code = document.getElementById('mfaCode').value.replace(/\D/g, ''), msg = document.getElementById('mfaMsg');
+      if (code.length !== 6) { msg.textContent = 'Entrez les 6 chiffres.'; return; }
+      msg.textContent = 'Vérification…';
+      const v = await sb.auth.mfa.challengeAndVerify({ factorId, code });
+      if (v.error) { msg.textContent = 'Code incorrect ou expiré. Réessayez avec le code affiché maintenant.'; return; }
+      renderAdmin();
+    });
+    document.getElementById('mfaCode').focus();
+    return false;
+  }
+
   async function renderAdmin() {
     root.innerHTML = '<div class="loading">Chargement du tableau de bord…</div>';
+    if (!(await ownerMfaGate())) return;
     const r = await sb.rpc('owner_stats');
-    if (r.error) { root.innerHTML = `<div class="auth"><section class="card stack"><h2>Accès réservé</h2><p class="muted" style="margin:0">Ce tableau de bord est réservé au propriétaire de VillageLink.</p><a class="btn primary" href="#/bienvenue">Mes associations</a></section></div>`; return; }
+    if (r.error) { adminDenied(); return; }
     const d = r.data, N = n => num(n), pc = (a, b) => (b ? Math.round(a / b * 100) : 0);
     const [subs, ins] = await Promise.all([
       sb.rpc('owner_subscriptions').then(x => x.error ? null : x.data, () => null),

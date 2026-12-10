@@ -155,7 +155,7 @@ async function main() {
     console.log(`Écrans du ${who}, thème ${theme === 'light' ? 'clair' : 'sombre'} (360 px)`);
     if (who === 'membre') { MEMBERS[2].role = 'membre'; } else { MEMBERS[2].role = 'tresorier'; }
     const exp = Math.floor(Date.now() / 1000) + 3600 * 5;
-    const jwt = [b64u({ alg: 'HS256', typ: 'JWT' }), b64u({ sub: uid, role: 'authenticated', aud: 'authenticated', exp }), 'sig'].join('.');
+    const jwt = [b64u({ alg: 'HS256', typ: 'JWT' }), b64u({ sub: uid, role: 'authenticated', aud: 'authenticated', aal: 'aal2', exp }), 'sig'].join('.');
     const session = { access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 18000, expires_at: exp, user: { id: uid, aud: 'authenticated', role: 'authenticated', email: 'test@exemple.fr', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
     const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: theme, serviceWorkers: 'block' });
     await ctx.addInitScript(([key, val, th]) => { try { localStorage.setItem(key, val); localStorage.setItem('vl:theme', th); } catch (e) { /* ignoré */ } }, [`sb-${ref}-auth-token`, JSON.stringify(session), theme]);
