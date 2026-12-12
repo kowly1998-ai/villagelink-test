@@ -994,7 +994,7 @@
     // membre voit un bandeau pendant 7 jours (confirmation gardée par téléphone : vl:paynum:<asso>).
     const pn = S.ctx.payNums, pnKey = 'vl:paynum:' + a.id;
     const pnAge = pn && pn.changed_at && pn.changed_by !== S.user.id ? Date.now() - Date.parse(pn.changed_at) : Infinity;
-    const bureau = ['president', 'vice_president', 'secretaire', 'tresorier'].includes(me.role);
+    const bureau = me.role !== 'membre'; // tout rôle du bureau, comme ailleurs dans l'app
     const pnShow = pnAge < (bureau ? 60 : 7) * 864e5 && store.get(pnKey) !== pn.changed_at;
     const payAlert = pnShow ? (() => {
       const who = (S.ctx.members.find(m => m.user_id === pn.changed_by) || {}).full_name || 'Un membre du bureau';
@@ -1006,7 +1006,8 @@
           <div class="row"><button class="btn ghost" data-act="paynum-ok" data-at="${esc(pn.changed_at)}">J’ai compris</button></div></section>`;
       }
       const rows = MM.map(([l, k]) => `<dt>${l}</dt><dd>${pn[k] ? esc(pn[k]) : '<span class="muted">aucun</span>'}</dd>`).join('')
-        + `<dt>Au nom de</dt><dd>${pn.holder ? esc(pn.holder) : '<span class="muted">—</span>'}</dd>`;
+        + `<dt>Au nom de</dt><dd>${pn.holder ? esc(pn.holder) : '<span class="muted">—</span>'}</dd>`
+        + `<dt>Lien Wave</dt><dd style="overflow-wrap:anywhere">${pn.wave_link ? esc(pn.wave_link) : '<span class="muted">aucun</span>'}</dd>`;
       return `<section class="card stack pay-alert" role="alert"><div class="between"><h2>Numéros de paiement changés</h2><span class="pill p-late">À vérifier</span></div>
         <p style="margin:0">${esc(who)} a changé les numéros où les membres envoient leurs cotisations${what}, le ${dFR(pn.changed_at)} à ${hm(pn.changed_at)}.</p>
         <dl class="kv num" style="margin:0">${rows}</dl>
