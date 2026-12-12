@@ -989,25 +989,34 @@
     const pollCard = toVote.length && S.ctx.me.user_id ? `<a class="card poll-next" href="${B()}/vote/${toVote[0].id}"><span class="ico">${I.vote}</span><span class="body"><span class="eyebrow">Vote en cours${toVote.length > 1 ? ' · ' + toVote.length + ' votes' : ''}</span><b>${esc(toVote[0].question)}</b><span class="muted">Donnez votre avis</span></span><span class="chev">${I.chev}</span></a>` : '';
     const meetCard = nextMeet.length ? `<a class="card meet-next" href="${B()}/r/${nextMeet[0].id}">${dateBox(nextMeet[0].starts_at)}<span class="body"><span class="eyebrow">Prochaine réunion</span><b>${esc(nextMeet[0].title)}</b><span class="muted">${esc(hm(nextMeet[0].starts_at))}${nextMeet[0].place ? ' · ' + esc(nextMeet[0].place) : ''}</span></span><span class="chev">${I.chev}</span></a>` : '';
     const colCards = openCols.map(c => colCard(c, colTot.get(c.id), true)).join('');
-    // Audit S9 : les numéros Wave / Orange / Free changés par quelqu'un d'autre sont signalés au président
-    // et au vice-président, jusqu'à ce qu'ils confirment (par téléphone : vl:paynum:<asso>).
+    // Audit S9 + v2.8.0 : quand un numéro Wave / Orange / Free, le nom du titulaire ou le lien Wave change
+    // vraiment (changed_at, posé par la base), tout le bureau le voit jusqu'à confirmation, et chaque
+    // membre voit un bandeau pendant 7 jours (confirmation gardée par téléphone : vl:paynum:<asso>).
     const pn = S.ctx.payNums, pnKey = 'vl:paynum:' + a.id;
-    const payAlert = pres && pn && pn.updated_by && pn.updated_by !== S.user.id && pn.updated_at
-      && Date.now() - Date.parse(pn.updated_at) < 60 * 864e5 && store.get(pnKey) !== pn.updated_at
-      ? (() => {
-        const who = (S.ctx.members.find(m => m.user_id === pn.updated_by) || {}).full_name || 'Un membre du bureau';
-        const rows = MM.map(([l, k]) => `<dt>${l}</dt><dd>${pn[k] ? esc(pn[k]) : '<span class="muted">aucun</span>'}</dd>`).join('')
-          + `<dt>Au nom de</dt><dd>${pn.holder ? esc(pn.holder) : '<span class="muted">—</span>'}</dd>`;
-        return `<section class="card stack pay-alert" role="alert"><div class="between"><h2>Numéros de paiement changés</h2><span class="pill p-late">À vérifier</span></div>
-          <p style="margin:0">${esc(who)} a changé les numéros où les membres envoient leurs cotisations, le ${dFR(pn.updated_at)} à ${hm(pn.updated_at)}.</p>
-          <dl class="kv num" style="margin:0">${rows}</dl>
-          <p class="muted" style="margin:0;font-size:15px">Vérifiez que ce sont bien les numéros de l’association. Sinon, corrigez-les dans les Paramètres et parlez-en au bureau.</p>
-          <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="paynum-ok" data-at="${esc(pn.updated_at)}">Ce sont les bons numéros</button><a class="btn ghost" href="${B()}/parametres">Corriger</a></div></section>`;
-      })() : '';
+    const pnAge = pn && pn.changed_at && pn.changed_by !== S.user.id ? Date.now() - Date.parse(pn.changed_at) : Infinity;
+    const bureau = ['president', 'vice_president', 'secretaire', 'tresorier'].includes(me.role);
+    const pnShow = pnAge < (bureau ? 60 : 7) * 864e5 && store.get(pnKey) !== pn.changed_at;
+    const payAlert = pnShow ? (() => {
+      const who = (S.ctx.members.find(m => m.user_id === pn.changed_by) || {}).full_name || 'Un membre du bureau';
+      const what = pn.changed_what ? ` (${esc(pn.changed_what)})` : '';
+      if (!bureau) {
+        return `<section class="card stack pay-alert" role="alert"><div class="between"><h2>Numéro de paiement changé</h2><span class="pill p-late">À vérifier</span></div>
+          <p style="margin:0">${esc(who)} a changé le numéro où vous envoyez votre cotisation${what}, le ${dFR(pn.changed_at)} à ${hm(pn.changed_at)}.</p>
+          <p class="muted" style="margin:0;font-size:15px">Avant de payer, vérifiez auprès d’un autre membre du bureau que c’est bien le numéro de l’association.</p>
+          <div class="row"><button class="btn ghost" data-act="paynum-ok" data-at="${esc(pn.changed_at)}">J’ai compris</button></div></section>`;
+      }
+      const rows = MM.map(([l, k]) => `<dt>${l}</dt><dd>${pn[k] ? esc(pn[k]) : '<span class="muted">aucun</span>'}</dd>`).join('')
+        + `<dt>Au nom de</dt><dd>${pn.holder ? esc(pn.holder) : '<span class="muted">—</span>'}</dd>`;
+      return `<section class="card stack pay-alert" role="alert"><div class="between"><h2>Numéros de paiement changés</h2><span class="pill p-late">À vérifier</span></div>
+        <p style="margin:0">${esc(who)} a changé les numéros où les membres envoient leurs cotisations${what}, le ${dFR(pn.changed_at)} à ${hm(pn.changed_at)}.</p>
+        <dl class="kv num" style="margin:0">${rows}</dl>
+        <p class="muted" style="margin:0;font-size:15px">Vérifiez que ce sont bien les numéros de l’association. Sinon, ${canSetPayNums() ? 'corrigez-les dans les Paramètres et ' : ''}parlez-en tout de suite au bureau.</p>
+        <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="paynum-ok" data-at="${esc(pn.changed_at)}">Ce sont les bons numéros</button>${canSetPayNums() ? `<a class="btn ghost" href="${B()}/parametres">Corriger</a>` : ''}</div></section>`;
+    })() : '';
     let L, R;
     if (pres) { L = [greet, firstSteps, payAlert, presCash, status, pushAsk, todos, where, monthCard]; R = [projCard, pollCard, meetCard, colCards, opsCard, actCard]; }
-    else if (trea) { L = [greet, status, pushAsk, todos, monthCard, shortcuts, pollCard, meetCard, colCards]; R = [cash, lateCard, opsCard, projCard, actCard]; }
-    else { L = [greet, status, pushAsk, todos, cash, pollCard, meetCard, colCards, projCard]; R = [opsCard, actCard]; }
+    else if (trea) { L = [greet, payAlert, status, pushAsk, todos, monthCard, shortcuts, pollCard, meetCard, colCards]; R = [cash, lateCard, opsCard, projCard, actCard]; }
+    else { L = [greet, payAlert, status, pushAsk, todos, cash, pollCard, meetCard, colCards, projCard]; R = [opsCard, actCard]; }
     return `${coverBanner}<div class="home-grid"><div class="home-l">${L.join('')}</div><div class="home-r">${R.join('')}</div></div>`;
   };
 
@@ -1384,8 +1393,11 @@
     const defSel = new Set(opts.filter(p => d.owed.includes(p)).length ? opts.filter(p => d.owed.includes(p)) : opts.slice(0, 1));
     const ST = { pending: ['p-late', 'En attente du trésorier'], confirmed: ['p-ok', 'Confirmé'], rejected: ['p-red', 'Refusé'], cancelled: ['p-blue', 'Annulé'] };
     const hist = mine.length ? `<section class="stack"><h2>Mes paiements déclarés</h2><div class="list">${mine.map(c => `<div class="item" style="align-items:flex-start"><div class="body"><div class="t num" style="white-space:normal">${money(c.amount)} · ${esc(c.method)}</div><div class="s wrap">${esc(pFR(c.period))} · ${dFR(localDay(c.created_at))} à ${hm(c.created_at)}${c.reference ? ' · réf. ' + esc(c.reference) : ''}${c.status === 'rejected' && c.reason ? '<br>Motif : ' + esc(c.reason) : ''}</div>${c.status === 'pending' ? `<button class="btn ghost sm" style="margin-top:8px" data-act="claim-cancel" data-id="${c.id}">Annuler cette déclaration</button>` : ''}${c.status === 'confirmed' && c.transaction_id ? `<a class="link" style="display:inline-block;margin-top:6px" href="${B()}/op/${c.transaction_id}?recu=1">Voir le reçu</a>` : ''}</div><span class="pill ${ST[c.status][0]}">${ST[c.status][1]}</span></div>`).join('')}</div></section>` : '';
+    // v2.8.0 : numéro changé récemment par quelqu'un d'autre -> prudence avant d'envoyer l'argent.
+    const pnNote = pn && pn.changed_at && pn.changed_by !== S.user.id && Date.now() - Date.parse(pn.changed_at) < 7 * 864e5
+      ? `<p class="note" role="alert">Le numéro de paiement a changé le ${dFR(pn.changed_at)}${pn.changed_what ? ' (' + esc(pn.changed_what) + ')' : ''}. Avant d’envoyer, vérifiez auprès d’un membre du bureau que c’est bien le numéro de l’association.</p>` : '';
     if (!opts.length) return `${head}<p class="note">${pendP.size ? 'Votre paiement est en attente : le trésorier doit vérifier qu’il a bien reçu l’argent.' : 'Vous êtes à jour. Merci !'}</p>${hist}`;
-    return `${head}
+    return `${head}${pnNote}
       <form class="stack" data-form="claim" novalidate>
         <div class="field"><span style="font-size:14px;font-weight:500;color:var(--muted)" id="cl-p-l">Mois à payer</span><input type="hidden" id="cl-p" name="period" value="${esc(opts[0])}">
           <div class="list" role="group" aria-labelledby="cl-p-l">${opts.map((p, i) => `<label class="item" style="cursor:pointer"><input type="checkbox" class="cl-mo" name="months" value="${esc(p)}" data-i="${i}" data-amt="${feeOf(me, p) - paidFor(me.id, p)}" ${defSel.has(p) ? 'checked' : ''} style="width:24px;height:24px;flex:none"><span class="body"><span class="t">${esc(pFR(p))}</span></span><b class="num">${money(feeOf(me, p) - paidFor(me.id, p))}</b></label>`).join('')}</div>

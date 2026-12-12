@@ -57,7 +57,7 @@ const T = {
   member_categories: [{ id: KID, association_id: AID, name: 'Membres actifs résidant à l’étranger hors Afrique de l’Ouest', fee_amount: 150000, created_at: ago(40) }],
   member_exemptions: [], member_category_history: [], push_subscriptions: [], subscription_requests: [],
   fee_history: [{ id: 1, association_id: AID, category_id: null, from_period: '2026-01', fee_amount: 150000, created_at: ago(40) }],
-  pay_numbers: [{ association_id: AID, holder: 'Association des ressortissants de Kansaghel', wave: '', orange: '620000000', free: '', updated_by: UID2, updated_at: ago(1), wave_link: '' }],
+  pay_numbers: [{ association_id: AID, holder: 'Association des ressortissants de Kansaghel', wave: '', orange: '620000000', free: '', updated_by: UID2, updated_at: ago(1), wave_link: '', changed_at: ago(1), changed_by: UID2, changed_what: 'Orange Money, nom du titulaire' }],
   activity_log: [{ id: 5, association_id: AID, actor_id: UID2, actor_label: LONG, message: 'a déclaré avoir payé 150 000 GNF par Orange Money pour novembre 2026.', created_at: ago(1) }]
 };
 const RPC = {
