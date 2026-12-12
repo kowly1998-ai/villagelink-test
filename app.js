@@ -997,7 +997,7 @@
     const bureau = me.role !== 'membre'; // tout rôle du bureau, comme ailleurs dans l'app
     const pnShow = pnAge < (bureau ? 60 : 7) * 864e5 && store.get(pnKey) !== pn.changed_at;
     const payAlert = pnShow ? (() => {
-      const who = (S.ctx.members.find(m => m.user_id === pn.changed_by) || {}).full_name || 'Un membre du bureau';
+      const who = (pn.changed_by && S.ctx.members.find(m => m.user_id === pn.changed_by) || {}).full_name || 'Un membre du bureau';
       const what = pn.changed_what ? ` (${esc(pn.changed_what)})` : '';
       if (!bureau) {
         return `<section class="card stack pay-alert" role="alert"><div class="between"><h2>Numéro de paiement changé</h2><span class="pill p-late">À vérifier</span></div>
