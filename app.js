@@ -401,7 +401,22 @@
     }
   }
 
+  // v2.9.0 : un simple membre ajouté par le bureau avec son numéro entre directement dans
+  // l'association quand il se connecte avec ce numéro (code WhatsApp). La base décide (claim_by_phone).
+  let phoneClaimedFor = '';
+  async function claimPhone() {
+    const u = S.user;
+    if (!u || !u.phone || !u.phone_confirmed_at || phoneClaimedFor === u.id) return;
+    phoneClaimedFor = u.id;
+    try {
+      const r = await sb.rpc('claim_by_phone');
+      if (r.error) { phoneClaimedFor = ''; return; }   // on réessaiera au prochain écran
+      if (r.data > 0) toast(r.data > 1 ? `Vous êtes connecté à ${r.data} associations` : 'Vous êtes connecté à votre association');
+    } catch (e) { /* hors ligne : on réessaiera à la prochaine connexion */ phoneClaimedFor = ''; }
+  }
+
   async function goHome() {
+    await claimPhone();
     if (store.get('vl:join')) return go('#/bienvenue');
     const last = store.get('vl:last');
     let rows;
@@ -700,6 +715,7 @@
         <p class="help">Vous pouvez aussi écrire à contact@villagelinkafrica.com.</p></form></details>`;
 
   async function renderWelcome() {
+    await claimPhone();
     const list = must(await sb.rpc('my_memberships')).filter(a => a.active || a.pending);
     const joinCode = store.get('vl:join') || ''; if (joinCode) store.set('vl:join', '');   // utilisé une seule fois
     const owner = await sb.rpc('am_owner').then(r => !r.error && r.data === true, () => false);
@@ -1178,7 +1194,7 @@
     return `${subHead(isNew ? 'Ajouter un membre' : 'Modifier la fiche', isNew ? B() + '/membres' : B() + '/m/' + m.id)}
       <form class="stack" data-form="member" data-id="${m ? m.id : ''}" novalidate>
         <div class="field"><label for="mb-name">Nom complet</label><input id="mb-name" name="full_name" value="${esc(m && m.full_name)}" autocomplete="off" required></div>
-        <div class="field"><label for="mb-phone">Téléphone</label><input id="mb-phone" name="phone" type="tel" inputmode="tel" value="${esc(m && m.phone)}" placeholder="+221 77 000 00 00"><p class="help">Avec l’indicatif (+221, +224, +33…) pour pouvoir relancer directement sur WhatsApp.</p></div>
+        <div class="field"><label for="mb-phone">Téléphone</label><input id="mb-phone" name="phone" type="tel" inputmode="tel" value="${esc(m && m.phone)}" placeholder="+221 77 000 00 00"><p class="help">Avec l’indicatif (+221, +224, +33…) pour pouvoir relancer directement sur WhatsApp. S’il se connecte à VillageLink avec ce numéro, il entre directement dans l’association.</p></div>
         <div class="row2"><div class="field"><label for="mb-city">Ville de résidence</label><input id="mb-city" name="city" value="${esc(m && m.city)}"></div><div class="field"><label for="mb-country">Pays</label><input id="mb-country" name="country" value="${esc(m ? m.country : S.ctx.assoc.residence_country)}"></div></div>
         ${(S.ctx.cats || []).length ? `<div class="field"><label for="mb-cat">Catégorie</label><select id="mb-cat" name="category_id"><option value="">Cotisation générale (${money(S.ctx.assoc.fee_amount)})</option>${S.ctx.cats.map(c => opt(c.id, c.name + ' (' + (Number(c.fee_amount) ? money(c.fee_amount) : 'dispensé') + ')', m ? m.category_id : '')).join('')}</select></div>` : ''}
         ${(S.ctx.sections || []).length ? `<div class="field"><label for="mb-sec">Section</label><select id="mb-sec" name="section_id"><option value="">Aucune section</option>${S.ctx.sections.map(x => opt(x.id, x.name, m ? m.section_id : '')).join('')}</select></div>` : ''}
