@@ -498,7 +498,14 @@
     root.innerHTML = `<div class="auth"><div class="brand"><img class="logo brand-ic" src="icon.svg" alt="" width="44" height="44"><b>VillageLink</b></div>
       <form class="card stack" data-form="newpw" novalidate><h2>Nouveau mot de passe</h2>
       <div class="field"><label for="np-pw">Mot de passe</label><input id="np-pw" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="field" id="np-mfa" hidden><label for="np-code">Code à 6 chiffres affiché dans l'appli de codes</label><input id="np-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="letter-spacing:6px;text-align:center"></div>
       <p class="err" hidden></p><button class="btn primary block" type="submit">Enregistrer</button></form></div>`;
+    // Compte protégé par le code à 6 chiffres (v2.5.1) : Supabase refuse un nouveau mot de passe
+    // tant que la session n'est pas au niveau aal2, on demande donc le code sur le même écran.
+    sb.auth.mfa.getAuthenticatorAssuranceLevel().then(lv => {
+      const d = lv && lv.data, box = document.getElementById('np-mfa');
+      if (box && d && d.nextLevel === 'aal2' && d.currentLevel !== 'aal2') box.hidden = false;
+    }).catch(() => { /* ignoré */ });
   }
 
   /* ------------------------------------------------------------------
@@ -2548,6 +2555,17 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     async newpw(fd) {
       const pw = String(fd.get('password') || '');
       if (pw.length < 8) fail('Le mot de passe doit faire au moins 8 caractères.');
+      const lv = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (lv.data && lv.data.nextLevel === 'aal2' && lv.data.currentLevel !== 'aal2') {
+        const box = document.getElementById('np-mfa'); if (box) box.hidden = false;
+        const code = String(fd.get('code') || '').replace(/\D/g, '');
+        if (code.length !== 6) fail('Entrez le code à 6 chiffres affiché dans votre appli de codes.');
+        const fl = await sb.auth.mfa.listFactors();
+        const f = !fl.error && (fl.data.totp || []).find(x => x.status === 'verified');
+        if (!f) fail('Code de sécurité introuvable. Contactez contact@villagelinkafrica.com.');
+        const v = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code });
+        if (v.error) fail('Code incorrect ou expiré. Réessayez avec le code affiché maintenant.');
+      }
       must(await sb.auth.updateUser({ password: pw }));
       toast('Mot de passe modifié'); go('#/');
     },
