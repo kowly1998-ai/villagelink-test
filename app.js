@@ -1383,7 +1383,7 @@
         <div class="radios" role="radiogroup" aria-label="Durée" hidden><label><input type="radio" name="months" value="12" data-amt="${q12 ? q12.amount : 0}" data-sas="${q12 ? esc(sasLink(q12.plan, 12, q12.discounted, q12.amount)) : ''}" checked>1 an${q12 && q12.discounted ? ' (tarif fondatrice)' : ''}</label><label><input type="radio" name="months" value="1" data-amt="${q1 ? q1.amount : 0}" data-sas="${q1 ? esc(sasLink(q1.plan, 1, false, q1.amount)) : ''}">1 mois</label></div>
         <section class="card stack"><div class="between"><span class="muted" id="sub-dur">Montant à payer</span><b class="num" id="sub-amt" style="font-size:22px"></b></div>
           <a class="btn primary block" id="sub-sas" target="_blank" rel="noopener" href="#">Payer avec SasPay</a>
-          <p class="help" style="margin:0">La page SasPay s’ouvre avec le bon montant : Wave, Orange Money ou carte. Écrivez le nom de votre association dans la case prévue, puis revenez ici.</p>
+          <p class="help" id="sub-sas-help" style="margin:0">La page SasPay s’ouvre avec le bon montant : Wave, Orange Money ou carte. Écrivez le nom de votre association dans la case prévue, puis revenez ici.</p>
           <a class="link" id="sub-wave" target="_blank" rel="noopener" href="#" style="font-size:15px">Payer plutôt directement avec Wave</a></section>
         <div class="field"><label for="sub-r">Référence du paiement (sur le reçu SasPay ou le SMS Wave)</label><input id="sub-r" name="reference" maxlength="60" autocapitalize="characters"></div>
         <p class="err" hidden></p><button class="btn primary block" type="submit">J’ai payé</button>
@@ -1396,7 +1396,9 @@
     const upd = () => {
       const ch = f.querySelector('input[name=months]:checked') || { dataset: {} }, amt = Number(ch.dataset.amt || 0), sas = $('#sub-sas');
       if (ch.dataset.sas) { sas.href = ch.dataset.sas; sas.hidden = false; sas.textContent = 'Payer ' + money(amt, 'XOF') + ' avec SasPay'; } else sas.hidden = true;
-      const mo = (f.querySelector('input[name=months]:checked') || {}).value; $('#sub-dur').textContent = 'Montant à payer · ' + (mo === '1' ? '1 mois' : '1 an'); $('#sub-amt').textContent = money(amt, 'XOF'); $('#sub-wave').href = VL_WAVE + '?amount=' + amt; $('#sub-wave').textContent = 'Payer plutôt directement avec Wave (' + money(amt, 'XOF') + ')';
+      // Sans lien SasPay au bon montant (ex. offre fondatrice), Wave devient le bouton principal.
+      const wv = $('#sub-wave'), help = $('#sub-sas-help'); if (help) help.hidden = !ch.dataset.sas; wv.className = ch.dataset.sas ? 'link' : 'btn primary block'; wv.style.fontSize = ch.dataset.sas ? '15px' : '';
+      const mo = (f.querySelector('input[name=months]:checked') || {}).value; $('#sub-dur').textContent = 'Montant à payer · ' + (mo === '1' ? '1 mois' : '1 an'); $('#sub-amt').textContent = money(amt, 'XOF'); $('#sub-wave').href = VL_WAVE + '?amount=' + amt; $('#sub-wave').textContent = ch.dataset.sas ? 'Payer plutôt directement avec Wave (' + money(amt, 'XOF') + ')' : 'Payer ' + money(amt, 'XOF') + ' avec Wave';
     };
     f.addEventListener('change', upd); upd();
   };
