@@ -177,7 +177,10 @@
   /* Essai gratuit et abonnement --------------------------------------- */
   // v2.3.1 : plus de limite. Le prix suit le nombre de membres (même grille que la base : tier_for / plan_price).
   // Grille Starter / Pro / Premium (v2.4.1). Les clés internes restent petite / moyenne / grande ; le serveur (tier_for, plan_price) fait foi.
-  const TIERS = [{ k: 'petite', label: 'Starter', max: 30, month: 3000, year: 30000 }, { k: 'moyenne', label: 'Pro', max: 200, month: 7500, year: 75000 }, { k: 'grande', label: 'Premium', max: Infinity, month: 15000, year: 150000 }];
+  const TIERS = [{ k: 'petite', label: 'Starter', max: 30, month: 3000, year: 30000 }, { k: 'moyenne', label: 'Pro', max: 200, month: 7500, year: 75000 }, { k: 'grande', label: 'Premium', max: 500, month: 15000, year: 150000 }];
+  // v2.10.0 : à partir de 501 membres, le tarif est sur devis (tier_for renvoie « devis », sans montant).
+  const VL_WA = ''; // numéro WhatsApp de VillageLink pour les devis, avec l'indicatif (ex. +221…) ; vide = email seulement
+  const VL_MAIL = 'contact@villagelinkafrica.com';
   // Liens de paiement SasPay de VillageLink : un par formule et par durée (f12 = offre fondatrice, 1re année à moitié prix).
   // v2.9.1 : l'ancien lien fondateur (Pro à 50 000) est retiré ; sans lien f12 au bon montant, seul le paiement Wave direct est proposé.
   const SASPAY = 'https://link.saspay.me/';
@@ -185,7 +188,7 @@
   const SAS_LINKS = { petite: { 1: ['ridtoocsl0y', 3000], 12: ['jxzsiwxhzry', 30000] }, moyenne: { 1: ['fugx5vfwqoi', 7500], 12: ['wjowhgsrx_u', 75000] }, grande: { 1: ['s0x06yuxyem', 15000], 12: ['w7hknplskv8', 150000] } };
   const sasLink = (plan, months, founder, amount) => { const l = SAS_LINKS[plan] || {}; const x = months === 12 && founder && l.f12 ? l.f12 : l[months]; return x && x[1] === Number(amount) ? SASPAY + x[0] : ''; };
   const tierFor = n => TIERS.find(t => n <= t.max) || null;
-  const PLANS = { association: { label: 'Pro', max: 200, month: 7500, year: 75000 }, federation: { label: 'Premium', max: Infinity, month: 15000, year: 150000 } };
+  const PLANS = { association: { label: 'Pro', max: 200, month: 7500, year: 75000 }, federation: { label: 'Premium', max: 500, month: 15000, year: 150000 }, devis: { label: 'sur devis', max: Infinity } };
   TIERS.forEach(t => { PLANS[t.k] = { label: t.label, max: t.max, month: t.month, year: t.year }; });
   const VL_WAVE = 'https://pay.wave.com/m/M_Ec4ZLH3AZsSi/c/sn/'; // lien Wave de VillageLink pour les abonnements
   const IS_TWA = (() => { try { if (document.referrer.startsWith('android-app://')) sessionStorage.setItem('vl:twa', '1'); return sessionStorage.getItem('vl:twa') === '1'; } catch (e) { return false; } })();
@@ -596,12 +599,13 @@
       sb.rpc('owner_subscriptions').then(x => x.error ? null : x.data, () => null),
       sb.rpc('owner_insights').then(x => x.error ? null : x.data, () => null)]);
     const SUBST = { trial: ['p-blue', 'Essai'], active: ['p-ok', 'Abonnée'], grace: ['p-late', 'Grâce'], readonly: ['p-red', 'Lecture seule'], blocked: ['p-red', 'Bloquée'] };
+    const plusYear = iso => { const dd = new Date(iso + 'T12:00:00Z'); dd.setUTCFullYear(dd.getUTCFullYear() + 1); return dd.toISOString().slice(0, 10); };
     const untilFor = q => { const ax = subs.assocs.find(x => x.id === q.association_id) || {}, base = [ax.paid_until, ax.trial_ends, todayISO()].filter(Boolean).sort().pop(); const dd = new Date(base + 'T12:00:00Z'); dd.setUTCMonth(dd.getUTCMonth() + q.months); return dd.toISOString().slice(0, 10); };
     const subsHtml = sd => `<section class="card stack"><h2>Abonnements</h2>
         ${sd.requests.length ? sd.requests.map(q => `<div class="stack" style="gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px"><b>${esc(q.assoc_name)}</b><span class="num">${money(q.amount, 'XOF')} · formule ${esc((PLANS[q.plan] || {}).label || q.plan)} · ${q.months === 12 ? '1 an' : '1 mois'}</span><span class="muted" style="font-size:14px">Déclaré le ${dFR(localDay(q.created_at))} par ${esc(q.created_label)}${q.reference ? ' · réf. ' + esc(q.reference) : ''}</span><span class="help" style="margin:0">Montant attendu : <b class="num">${money(q.expected_amount || q.amount, 'XOF')}</b>${q.discounted ? ' (offre fondatrice)' : ''}. Vérifiez dans SasPay (Liens de paiement → transactions) ou dans Wave que ce montant exact est arrivé${q.reference ? ', avec la référence ' + esc(q.reference) : ''}, avant d’activer.</span>
           <div class="row" style="flex-wrap:wrap"><button class="btn primary sm" data-act="own-act" data-id="${q.id}" data-until="${untilFor(q)}">Activer jusqu’au ${dFR(untilFor(q))}</button><button class="btn ghost sm" data-act="own-rej" data-id="${q.id}">Refuser</button></div>
           <form class="stack" data-form="ownreject" data-id="${q.id}" id="orj-${q.id}" hidden novalidate><input name="note" placeholder="Motif (ex. rien reçu sur Wave)"><p class="err" hidden></p><button class="btn danger sm" type="submit">Refuser ce paiement</button></form></div>`).join('') : '<span class="muted">Aucun paiement à valider.</span>'}
-        <div class="list">${sd.assocs.map(x => { const [c, l] = SUBST[x.status] || ['p-blue', x.status]; return `<div class="item"><div class="body"><div class="t">${esc(x.name)}</div><div class="s wrap num">${N(x.members)} membre${x.members > 1 ? 's' : ''} · ${x.paid_until ? 'payé jusqu’au ' + dFR(x.paid_until) : 'essai jusqu’au ' + dFR(x.trial_ends)}</div><button class="btn ghost sm" style="margin-top:6px" data-act="own-trial" data-id="${x.id}" data-te="${x.trial_ends}" data-pu="${x.paid_until || ''}">+30 jours d’essai</button> <button class="btn ${x.founder ? 'primary' : 'ghost'} sm" style="margin-top:6px" data-act="own-founder" data-id="${x.id}" data-v="${x.founder ? '0' : '1'}" aria-pressed="${x.founder ? 'true' : 'false'}">${x.founder ? 'Fondatrice ✓' : 'Rendre fondatrice'}</button> ${x.status === 'blocked' ? `<button class="btn primary sm" style="margin-top:6px" data-act="own-unblock" data-id="${x.id}">Débloquer</button><div class="s wrap">Motif : ${esc(x.blocked_reason || '')}</div>` : `<button class="btn ghost sm" style="margin-top:6px" data-act="own-block" data-id="${x.id}">Bloquer</button><form class="stack" data-form="ownblock" data-id="${x.id}" id="obk-${x.id}" hidden novalidate><input name="note" placeholder="Motif (ex. abonnement non payé)"><p class="err" hidden></p><button class="btn danger sm" type="submit">Bloquer cette association</button></form>`}</div><span class="pill ${c}">${l}</span></div>`; }).join('')}</div></section>`;
+        <div class="list">${sd.assocs.map(x => { const [c, l] = SUBST[x.status] || ['p-blue', x.status]; return `<div class="item"><div class="body"><div class="t">${esc(x.name)}</div><div class="s wrap num">${N(x.members)} membre${x.members > 1 ? 's' : ''} · ${x.paid_until ? 'payé jusqu’au ' + dFR(x.paid_until) : 'essai jusqu’au ' + dFR(x.trial_ends)}</div><button class="btn ghost sm" style="margin-top:6px" data-act="own-trial" data-id="${x.id}" data-te="${x.trial_ends}" data-pu="${x.paid_until || ''}">+30 jours d’essai</button> <button class="btn ${x.founder ? 'primary' : 'ghost'} sm" style="margin-top:6px" data-act="own-founder" data-id="${x.id}" data-v="${x.founder ? '0' : '1'}" aria-pressed="${x.founder ? 'true' : 'false'}">${x.founder ? 'Fondatrice ✓' : 'Rendre fondatrice'}</button> ${x.tier === 'devis' ? `<button class="btn ghost sm" style="margin-top:6px" data-act="own-quote" data-id="${x.id}">Activer sur devis</button><form class="stack" data-form="ownquote" data-id="${x.id}" id="oqt-${x.id}" hidden novalidate><div class="field"><label for="oqd-${x.id}">Prix convenu payé : actif jusqu’au</label><input id="oqd-${x.id}" name="until" type="date" value="${plusYear([x.paid_until, x.trial_ends, todayISO()].filter(Boolean).sort().pop())}"></div><p class="err" hidden></p><button class="btn primary sm" type="submit">Activer l’abonnement</button></form>` : ''} ${x.status === 'blocked' ? `<button class="btn primary sm" style="margin-top:6px" data-act="own-unblock" data-id="${x.id}">Débloquer</button><div class="s wrap">Motif : ${esc(x.blocked_reason || '')}</div>` : `<button class="btn ghost sm" style="margin-top:6px" data-act="own-block" data-id="${x.id}">Bloquer</button><form class="stack" data-form="ownblock" data-id="${x.id}" id="obk-${x.id}" hidden novalidate><input name="note" placeholder="Motif (ex. abonnement non payé)"><p class="err" hidden></p><button class="btn danger sm" type="submit">Bloquer cette association</button></form>`}</div><span class="pill ${c}">${l}</span></div>`; }).join('')}</div></section>`;
     const insightsHtml = x => {
       const m = x.money || {}, u = x.usage || {}, al = x.alerts || {}, wh = x.where || {}, h = x.health || {};
       const st = m.status || {}, fcfa = v => money(v || 0, 'XOF');
@@ -610,7 +614,7 @@
       const mo = k => MOIS[Number(k.slice(5, 7)) - 1].replace('.', ''), wd = w => { const t = new Date(w + 'T12:00:00'); return t.getDate() + '/' + (t.getMonth() + 1); };
       const mb = b => (b / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + NB + 'Mo';
       const gauge = (used, lim, lab) => { const p = Math.min(100, Math.round(used / lim * 100)); return `<div class="stack" style="gap:4px"><div class="between num"><span>${lab}</span><b>${mb(used)} sur ${mb(lim)} (${p}${NB}%)</b></div><div class="bar"><i style="width:${Math.max(1, p)}%"></i></div>${p >= 80 ? '<p class="err" style="margin:0">Bientôt plein : passez à l’offre payante de Supabase.</p>' : ''}</div>`; };
-      const TIER = { petite: 'Starter (1 à 30)', moyenne: 'Pro (31 à 200)', grande: 'Premium (201 et plus)' };
+      const TIER = { petite: 'Starter (1 à 30)', moyenne: 'Pro (31 à 200)', grande: 'Premium (201 à 500)', devis: 'Sur devis (plus de 500)' };
       const rowsOf = (list, f) => list.length ? `<div class="list">${list.map(f).join('')}</div>` : '';
       const line = (t, s2, pill) => `<div class="item"><div class="body"><div class="t">${t}</div>${s2 ? `<div class="s wrap num">${s2}</div>` : ''}</div>${pill || ''}</div>`;
       const nAl = (al.no_treasurer || []).length + (al.stuck_expenses || []).length + (al.near_tier || []).length + (al.unpaid || []).length;
@@ -853,7 +857,7 @@
     const cur = TIERS.find(t => t.k === a.plan); if (!cur) return '';
     const n = activeMembers().length; if (n <= cur.max) return '';
     const nt = tierFor(n);
-    const txt = `Au prochain renouvellement, la formule ${nt.label} s’appliquera (${money(nt.year, 'XOF')} par an). Rien n’est bloqué d’ici là.`;
+    const txt = nt ? `Au prochain renouvellement, la formule ${nt.label} s’appliquera (${money(nt.year, 'XOF')} par an). Rien n’est bloqué d’ici là.` : 'Au prochain renouvellement, le tarif sera sur devis : demandez-le dans Mon profil → Abonnement. Rien n’est bloqué d’ici là.';
     return `<section class="card stack sub-banner sub-info"><b>${num(n)} membres : plus que les ${cur.max} de votre formule ${cur.label}.</b><span>${txt}</span></section>`;
   }
   function subBanner() {
@@ -1359,7 +1363,7 @@
     // Une carte par formule, chacune avec ses boutons. Seule celle que le serveur applique est active : les autres sont grisées avec la raison.
     const canPay = st !== 'blocked' && !IS_TWA && !pend && q12 && q12.plan !== 'devis';
     const tierCard = (t, i) => {
-      const own = !!q12 && q12.plan === t.k, from = i === 0 ? 1 : TIERS[i - 1].max + 1, size = t.max === Infinity ? `${from} membres et plus` : `${from} à ${t.max} membres`;
+      const own = !!q12 && q12.plan === t.k, from = i === 0 ? 1 : TIERS[i - 1].max + 1, size = `${from} à ${t.max} membres`;
       const y = own ? q12.amount : t.year, mo = own && q1 ? q1.amount : t.month;
       const why = own ? '' : `<span class="muted" style="font-size:14px">Pas pour vous : avec ${num(n)} membre${n > 1 ? 's' : ''}, c’est la formule ${esc(((PLANS[(q12 || {}).plan]) || {}).label || '')} qui s’applique.</span>`;
       const dis = own && canPay ? '' : ' disabled';
@@ -1371,13 +1375,22 @@
         ${own ? '' : why}
         <div class="row2"><button type="button" class="btn ${own ? 'primary' : 'ghost'}" data-act="sub-pick" data-m="12"${dis}>Payer 1 an</button><button type="button" class="btn ghost" data-act="sub-pick" data-m="1"${dis}>Payer 1 mois</button></div></section>`;
     };
-    const grid = `${q12 ? `<p class="help" style="margin:0">Votre association compte <b>${num(n)} membre${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}</b>. La formule suit ce nombre au moment du renouvellement.</p>` : ''}<div class="pcards">${TIERS.map(tierCard).join('')}</div><p class="help" style="margin:0">Toutes les fonctions sont incluses, quelle que soit la formule. Essai gratuit d’un mois pour toute nouvelle association.</p>`;
+    // Plus de 500 membres : pas de prix affiché ni de paiement en ligne, l'association demande un devis (WhatsApp, email).
+    const isQuote = !!q12 && q12.plan === 'devis', top = TIERS[TIERS.length - 1].max;
+    const askTxt = `Bonjour, je souhaite un devis VillageLink pour l’association « ${a.name} » : ${num(n)} membres actifs.`;
+    const ask = isQuote && st !== 'blocked' && !IS_TWA ? `${VL_WA ? `<a class="btn wa block" target="_blank" rel="noopener" href="${esc(waTo(VL_WA, askTxt))}">${I.wa} Demander un devis</a>` : ''}
+        <a class="btn ${VL_WA ? 'ghost' : 'primary'} block" href="mailto:${VL_MAIL}?subject=${encodeURIComponent('Devis VillageLink : ' + a.name)}&amp;body=${encodeURIComponent(askTxt)}">Demander un devis par email</a>
+        <span class="muted" style="font-size:14px;overflow-wrap:anywhere">${VL_MAIL}. Rien n’est bloqué en attendant la réponse.</span>` : '';
+    const quoteCard = `<section class="pcard${isQuote ? ' own' : ''}"><div class="between"><b class="pname">Sur devis</b>${isQuote ? '<span class="pill p-ok">Votre formule</span>' : ''}</div>
+        <span class="muted">Plus de ${top} membres</span>
+        <span class="muted">Le prix est fixé avec vous, selon la taille de votre association.</span>${ask}</section>`;
+    const grid = `${q12 ? `<p class="help" style="margin:0">Votre association compte <b>${num(n)} membre${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}</b>. La formule suit ce nombre au moment du renouvellement.</p>` : ''}<div class="pcards">${TIERS.map(tierCard).join('')}${quoteCard}</div><p class="help" style="margin:0">Toutes les fonctions sont incluses, quelle que soit la formule. Essai gratuit d’un mois pour toute nouvelle association.</p>`;
     const mine = '';
     const pay = st === 'blocked' ? '<p class="note" style="margin:0">L’abonnement ne peut pas être payé tant que l’association est suspendue. Contactez VillageLink : contact@villagelinkafrica.com</p>'
       : IS_TWA ? '<p class="note" style="margin:0">L’abonnement se gère depuis le site de VillageLink. Contactez-nous : contact@villagelinkafrica.com</p>'
       : !q12 ? '<p class="note" style="margin:0">Impossible de calculer le prix pour le moment. Réessayez dans un instant.</p>'
-      : q12.plan === 'devis' ? `<p class="note" style="margin:0">Avec ${num(n)} membres, le tarif est sur devis. Écrivez à contact@villagelinkafrica.com : rien n’est bloqué en attendant.</p>`
       : pend ? `<p class="note" style="margin:0">Votre paiement de ${money(pend.amount, 'XOF')} est en attente : VillageLink l’active dès qu’il l’a reçu, en général dans la journée.</p>`
+      : isQuote ? ''
       : `<form class="stack" data-form="subreq" id="sub-form" hidden novalidate>
         <input type="hidden" name="plan" value="${q12 ? q12.plan : ''}">
         <div class="radios" role="radiogroup" aria-label="Durée" hidden><label><input type="radio" name="months" value="12" data-amt="${q12 ? q12.amount : 0}" data-sas="${q12 ? esc(sasLink(q12.plan, 12, q12.discounted, q12.amount)) : ''}" checked>1 an${q12 && q12.discounted ? ' (tarif fondatrice)' : ''}</label><label><input type="radio" name="months" value="1" data-amt="${q1 ? q1.amount : 0}" data-sas="${q1 ? esc(sasLink(q1.plan, 1, false, q1.amount)) : ''}">1 mois</label></div>
@@ -2897,7 +2910,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       const months = Number(val(fd, 'months'));
       if (![1, 12].includes(months)) fail('Choisissez une durée.');
       const q = must(await sb.rpc('sub_quote', { p_assoc: S.ctx.assoc.id, p_months: months }));
-      if (!q || q.plan === 'devis') fail('Au-delà de 300 membres, le tarif est sur devis : écrivez à contact@villagelinkafrica.com.');
+      if (!q || q.plan === 'devis') fail('Au-delà de 500 membres, le tarif est sur devis : écrivez à ' + VL_MAIL + '.');
       const ref = val(fd, 'reference'); if (ref.length < 4) fail('Recopiez la référence du paiement : sur le reçu SasPay ou dans le SMS Wave.');
       must(await sb.rpc('request_subscription', { p_assoc: S.ctx.assoc.id, p_plan: q.plan, p_months: months, p_amount: q.amount, p_reference: ref }));
       toast('Paiement déclaré. VillageLink va l’activer.'); route();
@@ -2906,6 +2919,11 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       const note = val(fd, 'note'); if (note.length < 3) fail('Indiquez le motif.');
       must(await sb.rpc('owner_reject', { p_request: Number(form.dataset.id), p_note: note }));
       toast('Demande refusée'); renderAdmin();
+    },
+    async ownquote(fd, form) {
+      const until = val(fd, 'until'); if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until <= todayISO()) fail('Choisissez une date de fin à venir.');
+      must(await sb.rpc('owner_activate_quote', { p_assoc: form.dataset.id, p_until: until }));
+      toast('Abonnement activé jusqu’au ' + dFR(until)); renderAdmin();
     },
     async ownblock(fd, form) {
       const note = val(fd, 'note'); if (note.length < 3) fail('Indiquez le motif.');
@@ -2991,6 +3009,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       else if (act === 'own-act') { must(await sb.rpc('owner_activate', { p_request: Number(b.dataset.id), p_until: b.dataset.until })); toast('Abonnement activé jusqu’au ' + dFR(b.dataset.until)); renderAdmin(); }
       else if (act === 'own-rej') { const f = document.getElementById('orj-' + b.dataset.id); if (f) f.hidden = false; }
       else if (act === 'own-block') { const f = document.getElementById('obk-' + b.dataset.id); if (f) f.hidden = false; }
+      else if (act === 'own-quote') { const f = document.getElementById('oqt-' + b.dataset.id); if (f) f.hidden = false; }
       else if (act === 'own-founder' && b.dataset.v === '0' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toucher encore pour retirer l’offre fondatrice'; }
       else if (act === 'own-founder') { must(await sb.rpc('owner_set_founder', { p_assoc: b.dataset.id, p_value: b.dataset.v === '1' })); toast(b.dataset.v === '1' ? 'Association fondatrice : −50 % sur sa 1re année payée à l’année' : 'Offre fondatrice retirée'); renderAdmin(); }
       else if (act === 'own-unblock') { must(await sb.rpc('owner_unblock', { p_assoc: b.dataset.id })); toast('Association débloquée'); renderAdmin(); }
