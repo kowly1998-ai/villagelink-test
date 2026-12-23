@@ -1382,7 +1382,7 @@
     const askTxt = `Bonjour, je souhaite un devis VillageLink pour l’association « ${a.name} » : ${num(n)} membres actifs.`;
     const ask = isQuote && st !== 'blocked' && !IS_TWA ? `${VL_WA ? `<a class="btn wa block" target="_blank" rel="noopener" href="${esc(waTo(VL_WA, askTxt))}">${I.wa} Demander un devis</a>` : ''}
         <a class="btn ${VL_WA ? 'ghost' : 'primary'} block" href="mailto:${VL_MAIL}?subject=${encodeURIComponent('Devis VillageLink : ' + a.name)}&amp;body=${encodeURIComponent(askTxt)}">Demander un devis par email</a>
-        <span class="muted" style="font-size:14px;overflow-wrap:anywhere">${VL_MAIL}. ${['trial', 'active'].includes(st) ? 'Votre association continue normalement en attendant la réponse.' : 'Tout reste consultable : l’enregistrement rouvre dès que l’abonnement est activé.'}</span>` : '';
+        <span class="muted" style="font-size:14px;overflow-wrap:anywhere">${VL_MAIL}. ${['trial', 'active'].includes(st) ? 'Votre association continue normalement en attendant la réponse.' : st === 'grace' ? 'Vous pouvez encore enregistrer pendant quelques jours : demandez votre devis dès maintenant.' : 'Tout reste consultable : l’enregistrement rouvre dès que l’abonnement est activé.'}</span>` : '';
     const quoteCard = `<section class="pcard${isQuote ? ' own' : ''}"><div class="between"><b class="pname">Sur devis</b>${isQuote ? '<span class="pill p-ok">Votre formule</span>' : ''}</div>
         <span class="muted">Plus de ${top} membres</span>
         <span class="muted">Le prix est fixé avec vous, selon la taille de votre association.</span>${ask}</section>`;
