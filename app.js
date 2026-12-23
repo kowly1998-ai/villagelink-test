@@ -179,7 +179,7 @@
   // Grille Starter / Pro / Premium (v2.4.1). Les clés internes restent petite / moyenne / grande ; le serveur (tier_for, plan_price) fait foi.
   const TIERS = [{ k: 'petite', label: 'Starter', max: 30, month: 3000, year: 30000 }, { k: 'moyenne', label: 'Pro', max: 200, month: 7500, year: 75000 }, { k: 'grande', label: 'Premium', max: 500, month: 15000, year: 150000 }];
   // v2.10.0 : à partir de 501 membres, le tarif est sur devis (tier_for renvoie « devis », sans montant).
-  const VL_WA = ''; // numéro WhatsApp de VillageLink pour les devis, avec l'indicatif (ex. +221…) ; vide = email seulement
+  const VL_WA = '+221777609210'; // numéro WhatsApp public de VillageLink pour les devis ; vide = email seulement
   const VL_MAIL = 'contact@villagelinkafrica.com';
   // Liens de paiement SasPay de VillageLink : un par formule et par durée (f12 = offre fondatrice, 1re année à moitié prix).
   // v2.9.1 : l'ancien lien fondateur (Pro à 50 000) est retiré ; sans lien f12 au bon montant, seul le paiement Wave direct est proposé.
