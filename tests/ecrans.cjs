@@ -21,7 +21,7 @@ const ko = m => { failed++; console.log('  ✗ ' + m); };
 const b64u = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const UID = id(1), UID2 = id(2), AID = id(10), ME = id(20), M2 = id(21), M3 = id(22);
-const PID = id(30), RID = id(40), VID = id(50), O1 = id(51), O2 = id(52), CID = id(60), SID = id(70), KID = id(80), DID = id(90);
+const PID = id(30), RID = id(40), VID = id(50), O1 = id(51), O2 = id(52), CID = id(60), SID = id(70), KID = id(80), DID = id(90), SID2 = id(71);
 const now = new Date(), YM = now.toISOString().slice(0, 7), TODAY = now.toISOString().slice(0, 10);
 const ago = d => new Date(now - d * 864e5).toISOString();
 const LONG = 'Mamadou Saliou Bah Diallo de Kansaghel-Ndantari Wouri';
@@ -31,6 +31,7 @@ const mem = (mid, uid, name, role, extra) => Object.assign({ id: mid, associatio
 const MEMBERS = [mem(ME, UID, 'Alpha Test Président', 'president'), mem(M2, null, LONG, 'membre'), mem(M3, UID2, 'Woury Diallo Trésorière de section', 'tresorier')];
 const TX = [
   { id: 1, association_id: AID, kind: 'in', category: 'Cotisations', amount: BIG, occurred_on: TODAY, description: 'Cotisation de ' + LONG + ' pour plusieurs mois de l’année', member_id: M2, period: YM, project_id: null, payment_method: 'Orange Money', comment: 'Référence MP251028.1234.A12345 très longue sans espace pour voir', proof_path: null, reversal_of: null, created_by: UID, created_at: ago(1), approved_label: null, requested_label: null, orig_amount: null, orig_currency: null, fx_rate: null, collection_id: null },
+  { id: 3, association_id: AID, kind: 'in', category: 'Dons', amount: 15031310, occurred_on: TODAY, description: 'Don reçu à Banjul', member_id: null, period: null, project_id: null, payment_method: 'Espèces', comment: '', proof_path: null, reversal_of: null, created_by: UID, created_at: ago(1), approved_label: '', requested_label: '', orig_amount: 125000.5, orig_currency: 'GMD', fx_rate: 120.25, section_id: SID2 },
   { id: 2, association_id: AID, kind: 'out', category: 'Projets', amount: 987654321, occurred_on: TODAY, description: 'Achat de ciment et de fer pour le forage du quartier haut de Kansaghel', member_id: null, period: null, project_id: PID, payment_method: 'Virement', comment: '', proof_path: null, reversal_of: null, created_by: UID, created_at: ago(2), approved_label: 'Alpha Test Président', requested_label: 'Woury Diallo', orig_amount: null, orig_currency: null, fx_rate: null, collection_id: null }
 ];
 const T = {
@@ -38,6 +39,12 @@ const T = {
   v_balances: [{ association_id: AID, total_in: BIG * 9, total_out: 987654321 }],
   v_member_paid: [{ association_id: AID, member_id: M2, period: YM, paid: 150000 }],
   v_category_totals: [{ association_id: AID, kind: 'in', category: 'Cotisations', total: BIG * 9 }, { association_id: AID, kind: 'out', category: 'Projets', total: 987654321 }],
+  // Finances par section (v2.11.0) : deux sections et le bureau central, paiements en dalasis et kwanzas
+  v_section_totals: [
+    { association_id: AID, section_id: SID, year: now.getUTCFullYear(), orig_currency: '', total_in: BIG * 5, total_out: 0, orig_in: 0, orig_out: 0 },
+    { association_id: AID, section_id: SID2, year: now.getUTCFullYear(), orig_currency: 'GMD', total_in: BIG, total_out: 0, orig_in: 10288065.75, orig_out: 0 },
+    { association_id: AID, section_id: SID2, year: now.getUTCFullYear() - 1, orig_currency: 'AOA', total_in: 0, total_out: BIG * 2, orig_in: 0, orig_out: 259912818 },
+    { association_id: AID, section_id: null, year: now.getUTCFullYear(), orig_currency: '', total_in: BIG * 3, total_out: 987654321, orig_in: 0, orig_out: 0 }],
   v_project_totals: [{ project_id: PID, collected: BIG * 3, spent: 987654321 }],
   v_collection_totals: [{ collection_id: CID, collected: BIG, given: 500000000, contributions: 42 }],
   projects: [{ id: PID, association_id: AID, name: 'Forage et château d’eau du quartier haut de Kansaghel-Ndantari', type: 'Eau', description: 'Un forage avec pompe solaire pour 2 000 habitants.', goal: BIG * 5, lead_member_id: M2, status: 'En cours', start_on: '2026-01-01', end_on: '2026-12-31', created_by: UID, created_at: ago(30), public_slug: 'forage-kansaghel', public_contact: '+224 620 00 00 00' }],
@@ -53,7 +60,7 @@ const T = {
   collections: [{ id: CID, association_id: AID, kind: 'Solidarité', title: 'Soutien à la famille de notre frère hospitalisé à Conakry-Donka', beneficiary: LONG, description: 'Collecte de solidarité.', goal: BIG * 2, suggested: 100000, ends_on: '2026-12-31', status: 'Ouverte', created_by: UID, created_label: 'Alpha Test Président', created_at: ago(4), closed_at: null }],
   expense_requests: [{ id: 1, association_id: AID, category: 'Projets', amount: BIG, occurred_on: TODAY, description: 'Achat d’une pompe solaire pour le forage du quartier haut', project_id: PID, comment: '', proof_path: null, status: 'En attente', requested_by: UID2, requested_label: 'Woury Diallo Trésorière de section', decided_by: null, decided_label: null, decided_at: null, decision_note: null, tx_id: null, created_at: ago(1), orig_amount: null, orig_currency: null, fx_rate: null, collection_id: null }],
   payment_claims: [{ id: 1, association_id: AID, member_id: M3, period: YM, amount: 150000, method: 'Orange Money', sent_to: '620000000 (Association de Kansaghel)', reference: 'MP251028.1234.A12345', status: 'pending', created_by: UID2, created_at: ago(1), decided_by: null, decided_label: null, decided_at: null, reason: null, transaction_id: null }],
-  sections: [{ id: SID, association_id: AID, name: 'Section de Dakar-Pikine-Guédiawaye et banlieue', city: 'Dakar', country: 'Sénégal', treasurer_member_id: M3, created_at: ago(40) }],
+  sections: [{ id: SID, association_id: AID, name: 'Section de Dakar-Pikine-Guédiawaye et banlieue', city: 'Dakar', country: 'Sénégal', treasurer_member_id: M3, created_at: ago(40) }, { id: SID2, association_id: AID, name: 'Antenne de Banjul et de toute la Gambie', city: 'Banjul', country: 'Gambie', treasurer_member_id: null, created_at: ago(39) }],
   member_categories: [{ id: KID, association_id: AID, name: 'Membres actifs résidant à l’étranger hors Afrique de l’Ouest', fee_amount: 150000, created_at: ago(40) }],
   member_exemptions: [], member_category_history: [], push_subscriptions: [], subscription_requests: [],
   fee_history: [{ id: 1, association_id: AID, category_id: null, from_period: '2026-01', fee_amount: 150000, created_at: ago(40) }],
@@ -134,7 +141,7 @@ const OVERFLOW = () => {
   return out;
 };
 
-const PRES = ['', 'vie', 'caisse', 'membres', 'membres?f=late', `m/${M2}`, 'cotisations', 'cotisations?f=late', 'cotisations?f=claims', 'encaisser', `encaisser?m=${M2}`, 'abonnement', 'abonnement?devis=1', 'payer', 'finances', 'op/1', 'op/1?recu=1', 'op/2', 'sections', 'collectes', `collecte/${CID}`, 'depenses', 'depense/1', 'transparence', 'projets', `p/${PID}`, 'annonces', 'reunions', `r/${RID}`, `r/${RID}/feuille`, 'votes', `vote/${VID}`, 'documents', `rapport?m=${YM}`, 'rapportannuel', 'notifications', 'discussion', 'journal', 'plus', 'parametres', '#/admin'];
+const PRES = ['', 'vie', 'caisse', 'membres', 'membres?f=late', `m/${M2}`, 'cotisations', 'cotisations?f=late', 'cotisations?f=claims', 'encaisser', `encaisser?m=${M2}`, 'abonnement', 'abonnement?devis=1', 'payer', 'finances', `finances?s=${SID}`, 'finances?s=central', 'parsection', `parsection?y=${now.getUTCFullYear()}`, 'operation?type=in', 'operation?type=out', 'op/1', 'op/1?recu=1', 'op/2', 'sections', 'collectes', `collecte/${CID}`, 'depenses', 'depense/1', 'transparence', 'projets', `p/${PID}`, 'annonces', 'reunions', `r/${RID}`, `r/${RID}/feuille`, 'votes', `vote/${VID}`, 'documents', `rapport?m=${YM}`, 'rapportannuel', 'notifications', 'discussion', 'journal', 'plus', 'parametres', '#/admin'];
 const MEMB = ['', 'cotisations', 'payer', 'finances', 'plus'];
 PRES.splice(1, 0, 'membres?fin=1');   // fin d'abonnement proche avec trop de membres pour la formule (v2.10.1)
 PRES.push('#/rejoindre/AB12CD34');   // lien d'invitation (v2.4.0) : le code est prérempli
@@ -170,10 +177,11 @@ async function main() {
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_|net::|fonts\.g/i.test(m.text())) errors.push(m.text().slice(0, 160)); });
     for (const s of screens) {
       errors = []; DEVIS = s === 'abonnement?devis=1';
+      const TRES = s === 'operation?type=out'; MEMBERS[0].role = TRES ? 'tresorier' : 'president';   // seul le trésorier dépense
       const FIN = s === 'membres?fin=1', keepAssoc = Object.assign({}, ASSOC), keepN = MEMBERS.length;
       if (FIN) { Object.assign(ASSOC, { plan: 'petite', paid_until: ago(-3).slice(0, 10) }); for (let i = 0; i < 40; i++) MEMBERS.push(Object.assign({}, MEMBERS[2], { id: id(500 + i), user_id: null, role: 'membre' })); }
       await page.goto(base + (s.startsWith('#') ? s : `#/a/${AID}/${s}`), { waitUntil: 'domcontentloaded' });
-      if (FIN || page.__fin) { page.__fin = FIN; await page.reload({ waitUntil: 'domcontentloaded' }); }   // l'app garde ses données 15 s
+      if (FIN || TRES || page.__fin) { page.__fin = FIN || TRES; await page.reload({ waitUntil: 'domcontentloaded' }); }   // l'app garde ses données 15 s
       await page.waitForTimeout(700);
       try { await page.waitForFunction(() => !document.querySelector('.loading'), null, { timeout: 8000 }); } catch (e) { /* vérifié plus bas */ }
       await page.waitForTimeout(250);
@@ -199,6 +207,17 @@ async function main() {
       if (FIN) {
         if (!/L’abonnement se termine le/.test(txt) || await page.locator('.sub-banner a[href$="/abonnement"]').count() !== 1) pb.push('la date de fin proche et le bouton « Renouveler » manquent');
         for (const k of Object.keys(ASSOC)) delete ASSOC[k]; Object.assign(ASSOC, keepAssoc); MEMBERS.length = keepN;
+      }
+      if (s === 'parsection') {   // les totaux par section et le total général doivent concorder
+        const n = await page.locator('.sec-fin').count(); if (n !== 3) pb.push(`3 cartes attendues (2 sections et le bureau central), ${n} trouvées`);
+        if (!/10.288.065,75.GMD/.test(txt) || !/259.912.818.AOA/.test(txt)) pb.push('les montants d’origine (GMD, AOA) manquent');
+        if (!txt.replace(/\s/g, '').includes(String(BIG * 9 - BIG * 2 - 987654321))) pb.push('le total de toutes les sections est faux');
+      }
+      if (s.startsWith('operation?') && await page.locator('#op-s option').count() !== 3) pb.push('le choix de la section manque');
+      if (s === 'parametres' && who === 'président') {   // export Excel : section, montant et monnaie d’origine
+        const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('[data-act=exp][data-what=operations]')]);
+        const csv = dl ? fs.readFileSync(await dl.path(), 'utf8') : '';
+        if (!/"Section";"Montant d’origine";"Monnaie d’origine";"Taux"/.test(csv) || !/;"Antenne de Banjul et de toute la Gambie";125000,5;"GMD";120,25/.test(csv)) pb.push('l’export des opérations n’a pas la section ou la monnaie d’origine');
       }
       if (s === 'abonnement' && (await page.locator('.pcard').count() !== 4 || await page.locator('a[href^="mailto:"][href*="Devis"]').count() !== 0)) pb.push('4 formules attendues, sans bouton de devis');
       if (s === 'abonnement?devis=1') {

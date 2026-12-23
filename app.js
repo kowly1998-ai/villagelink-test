@@ -32,7 +32,7 @@
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const MOISL = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-  const CUR_LABEL = { XOF: 'FCFA', XAF: 'FCFA', GNF: 'GNF', EUR: '€', USD: '$', CAD: '$ CA', GBP: '£' };
+  const CUR_LABEL = { XOF: 'FCFA', XAF: 'FCFA', GNF: 'GNF', EUR: '€', USD: '$', CAD: '$ CA', GBP: '£', GMD: 'GMD', AOA: 'AOA' };
   const num = n => nf.format(Math.round(Number(n) || 0)).replace(/[   ]/g, NB);
   // Grand chiffre trop long pour l'écran (souvent en GNF) : taille réduite.
   const fit = n => { const l = num(n).length; return l >= 16 ? ' xl' : l >= 12 ? ' lg' : ''; };
@@ -227,7 +227,7 @@
   const STATUSES = ['En préparation', 'En cours', 'Suspendu', 'Terminé'];
   const COL_KINDS = ['Décès', 'Maladie', 'Mariage', 'Naissance', 'Accident', 'Autre'];
   const ANN_KINDS = ['Annonce', 'Information', 'Convocation', 'Nouvelles du village', 'Urgence'];
-  const CURRENCIES = [['XOF', 'Franc CFA (XOF)'], ['GNF', 'Franc guinéen (GNF)'], ['EUR', 'Euro'], ['USD', 'Dollar US'], ['XAF', 'Franc CFA (XAF)'], ['CAD', 'Dollar canadien'], ['GBP', 'Livre sterling']];
+  const CURRENCIES = [['XOF', 'Franc CFA (XOF)'], ['GNF', 'Franc guinéen (GNF)'], ['EUR', 'Euro'], ['USD', 'Dollar US'], ['XAF', 'Franc CFA (XAF)'], ['CAD', 'Dollar canadien'], ['GBP', 'Livre sterling'], ['GMD', 'Dalasi gambien (GMD)'], ['AOA', 'Kwanza angolais (AOA)']];
 
   /* ------------------------------------------------------------------
      Contexte d'une association
@@ -769,14 +769,14 @@
     { tab: '', label: 'Accueil', icon: I.home, keys: ['home'] },
     { tab: 'membres', label: 'Membres', icon: I.users, keys: ['membres', 'm', 'sections'] },
     { tab: 'cotisations', label: 'Cotisations', icon: I.wallet, keys: ['cotisations', 'encaisser', 'payer'] },
-    { tab: 'caisse', label: 'Caisse', icon: I.bank, keys: ['caisse', 'finances', 'operation', 'op', 'recu', 'depenses', 'depense', 'projets', 'p', 'collectes', 'collecte', 'transparence', 'rapport', 'rapportannuel', 'journal'] },
+    { tab: 'caisse', label: 'Caisse', icon: I.bank, keys: ['caisse', 'finances', 'operation', 'op', 'recu', 'depenses', 'depense', 'projets', 'p', 'collectes', 'collecte', 'parsection', 'transparence', 'rapport', 'rapportannuel', 'journal'] },
     { tab: 'vie', label: 'Vie', icon: I.heart, keys: ['vie', 'annonces', 'discussion', 'reunions', 'r', 'votes', 'vote', 'documents'] }
   ];
   const SUBS = group => {
     const A = S.ctx.assoc, nPend = can('members') ? pendingMembers().length : 0, nClaims = claimsToConfirm().length;
     if (group === 'membres') return [{ href: 'membres', label: 'Liste', keys: ['membres', 'm'], notF: 'pending', mobile: 1 }, { href: 'sections', label: 'Sections', keys: ['sections'], mobile: 1 }].concat(nPend ? [{ href: 'membres?f=pending', label: 'Demandes', keys: ['membres'], f: 'pending', n: nPend, mobile: 1 }] : []);
     if (group === 'cotisations') return [{ href: 'cotisations', label: 'Ce mois', keys: ['cotisations', 'encaisser', 'payer'], notF: 'claims' }].concat(nClaims ? [{ href: 'cotisations?f=claims', label: 'Paiements à confirmer', keys: ['cotisations'], f: 'claims', n: nClaims }] : []);
-    if (group === 'caisse') return [{ href: 'finances', label: 'Mouvements', keys: ['caisse', 'finances', 'operation', 'op', 'recu'], mobile: 1 }].concat(A.expense_approval || S.ctx.expPending ? [{ href: 'depenses', label: 'Dépenses à valider', keys: ['depenses', 'depense'], n: S.ctx.expPending }] : [], [{ href: 'projets', label: 'Projets', keys: ['projets', 'p'], mobile: 1 }, { href: 'collectes', label: 'Solidarité', keys: ['collectes', 'collecte'], mobile: 1 }, { href: 'transparence', label: 'Transparence', keys: ['transparence'], mobile: 1 }, { href: 'rapport', label: 'Rapport mensuel', keys: ['rapport'] }, { href: 'journal', label: 'Journal d’activité', keys: ['journal'] }]);
+    if (group === 'caisse') return [{ href: 'finances', label: 'Mouvements', keys: ['caisse', 'finances', 'operation', 'op', 'recu'], mobile: 1 }].concat(A.expense_approval || S.ctx.expPending ? [{ href: 'depenses', label: 'Dépenses à valider', keys: ['depenses', 'depense'], n: S.ctx.expPending }] : [], hasSections() ? [{ href: 'parsection', label: 'Par section', keys: ['parsection'] }] : [], [{ href: 'projets', label: 'Projets', keys: ['projets', 'p'], mobile: 1 }, { href: 'collectes', label: 'Solidarité', keys: ['collectes', 'collecte'], mobile: 1 }, { href: 'transparence', label: 'Transparence', keys: ['transparence'], mobile: 1 }, { href: 'rapport', label: 'Rapport mensuel', keys: ['rapport'] }, { href: 'journal', label: 'Journal d’activité', keys: ['journal'] }]);
     if (group === 'vie') return [['annonces', 'Annonces'], ['discussion', 'Discussion'], ['reunions', 'Réunions', ['reunions', 'r']], ['votes', 'Votes', ['votes', 'vote']], ['documents', 'Documents']].map(([h, l, k]) => ({ href: h, label: l, keys: k || [h] }));
     return [];
   };
@@ -880,7 +880,7 @@
     const reversed = reversedIds && reversedIds.has(t.id);
     const title = t.category === 'Cotisations' && t.member_id ? 'Cotisation · ' + memberName(t.member_id) : t.description;
     const fx = effect(t);
-    return `<a class="item" href="${B()}/op/${t.id}"><div class="body"><div class="t ${reversed ? 'strike' : ''}">${esc(title)}</div><div class="s wrap">${whenTx(t)} · ${esc(t.category)}${t.orig_currency ? ' · ' + origTag(t) : ''}${t.reversal_of ? ' · contre-écriture' : ''}${reversed ? ' · annulée' : ''}</div></div><span class="amt num ${fx >= 0 ? 'in' : 'out'}">${fx >= 0 ? '+' : '−'}${money(Math.abs(fx))}</span></a>`;
+    return `<a class="item" href="${B()}/op/${t.id}"><div class="body"><div class="t ${reversed ? 'strike' : ''}">${esc(title)}</div><div class="s wrap">${whenTx(t)} · ${esc(t.category)}${hasSections() && t.section_id ? ' · ' + esc(sectionName(t.section_id)) : ''}${t.orig_currency ? ' · ' + origTag(t) : ''}${t.reversal_of ? ' · contre-écriture' : ''}${reversed ? ' · annulée' : ''}</div></div><span class="amt num ${fx >= 0 ? 'in' : 'out'}">${fx >= 0 ? '+' : '−'}${money(Math.abs(fx))}</span></a>`;
   };
   async function reversedSet(rows) {
     const ids = rows.filter(t => !t.reversal_of).map(t => t.id);
@@ -1562,6 +1562,47 @@
     return { amount, fx: { orig_amount: orig, orig_currency: c, fx_rate: rate } };
   }
 
+  /* Sections (antennes) et argent (v2.11.0) ---------------------------- */
+  // Une opération sans section appartient au bureau central. Les cotisations prennent la section du membre (la base décide).
+  const CENTRAL = 'Bureau central';
+  const hasSections = () => (S.ctx.sections || []).length > 0;
+  const sectionName = id => (id ? ((S.ctx.sections || []).find(x => x.id === id) || {}).name || 'Section' : CENTRAL);
+  const signed = n => (n < 0 ? '−' : '') + num(Math.abs(n));
+  const sectionField = out => hasSections() ? `<div class="field"><label for="op-s">Section concernée</label><select id="op-s" name="section_id"><option value="">${CENTRAL}</option>${S.ctx.sections.map(x => opt(x.id, x.name)).join('')}</select><p class="help">${out ? 'La section pour laquelle l’argent est dépensé.' : 'La section qui a reçu l’argent.'}</p></div>` : '';
+  const sectionLink = () => hasSections() ? `<a class="card between" href="${B()}/parsection"><span><b>Finances par section</b><br><span class="muted" style="font-size:14px">Recettes, dépenses et solde de chaque section</span></span><span class="chev">${I.chev}</span></a>` : '';
+  // Entrées et sorties par section d'une liste d'opérations (rapports), le bureau central en dernier.
+  const sectionTable = txs => {
+    if (!hasSections()) return '';
+    const m = new Map(S.ctx.sections.map(x => [x.id, [0, 0]]));
+    txs.forEach(t => { const k = t.section_id || ''; if (!m.has(k)) m.set(k, [0, 0]); m.get(k)[t.kind === 'in' ? 0 : 1] += Number(t.amount); });
+    const rows = [...m.entries()].map(([k, v]) => [sectionName(k), v[0], v[1]]), tot = rows.reduce((t, r) => [t[0] + r[1], t[1] + r[2]], [0, 0]);
+    const tr = (n, i, o) => `<td>${n}</td><td>${signed(i)}</td><td>${signed(o)}</td><td>${signed(i - o)}</td>`;
+    return `<section class="card stack"><h2>Par section</h2><div class="sheet-wrap"><table class="sheet num"><thead><tr><th>Section</th><th>Entrées</th><th>Sorties</th><th>Différence</th></tr></thead><tbody>${rows.map(r => `<tr>${tr(esc(r[0]), r[1], r[2])}</tr>`).join('')}<tr style="font-weight:700">${tr('Total', tot[0], tot[1])}</tr></tbody></table></div><span class="muted" style="font-size:14px">Montants en ${esc(CUR_LABEL[S.ctx.assoc.currency] || S.ctx.assoc.currency)}.</span></section>`;
+  };
+  V.parsection = async (sub, q) => {
+    const a = S.ctx.assoc, head = subHead('Finances par section', B() + '/finances');
+    if (!hasSections()) return `${head}<div class="empty">Aucune section. Créez d’abord vos sections (antennes) dans Membres → Sections.</div>`;
+    const all = must(await sb.from('v_section_totals').select('*').eq('association_id', a.id));
+    const years = [...new Set(all.map(r => Number(r.year)))].sort((x, y) => y - x), Y = years.includes(Number(q.get('y'))) ? Number(q.get('y')) : '';
+    const rows = Y ? all.filter(r => Number(r.year) === Y) : all;
+    const total = (k, arr) => arr.reduce((t, r) => t + Number(r[k]), 0);
+    // Montants reçus ou payés dans une autre monnaie que celle de la caisse, avant conversion.
+    const foreign = (arr, k) => { const m = new Map(); arr.filter(r => r.orig_currency).forEach(r => m.set(r.orig_currency, (m.get(r.orig_currency) || 0) + Number(r[k]))); return [...m].filter(e => e[1] > 0).map(([c, v]) => moneyD(v, c)).join('<br>'); };
+    const card = (id, name) => {
+      const mine = rows.filter(r => (r.section_id || '') === id), i = total('total_in', mine), o = total('total_out', mine), n = activeMembers().filter(m => (m.section_id || '') === id).length;
+      const fi = foreign(mine, 'orig_in'), fo = foreign(mine, 'orig_out');
+      return `<section class="card stack sec-fin"><div class="between"><h2 style="min-width:0">${esc(name)}</h2><span class="muted num" style="font-size:14px;white-space:nowrap">${n} membre${n > 1 ? 's' : ''}</span></div>
+        <dl class="kv num" style="margin:0"><dt>Recettes</dt><dd style="color:var(--green)">${i > 0 ? '+' : ''}${money(i)}</dd>${fi ? `<dt>dont reçu en</dt><dd>${fi}</dd>` : ''}<dt>Dépenses</dt><dd style="color:var(--danger)">${o > 0 ? '−' : ''}${money(o)}</dd>${fo ? `<dt>dont payé en</dt><dd>${fo}</dd>` : ''}<dt><b>Solde</b></dt><dd><b>${i - o < 0 ? '−' : ''}${money(Math.abs(i - o))}</b></dd></dl>
+        <a class="btn ghost sm" href="${B()}/finances?s=${id || 'central'}">Voir les mouvements</a></section>`;
+    };
+    const ti = total('total_in', rows), to = total('total_out', rows);
+    return `${head}
+      <div class="field"><label for="ps-y">Période</label><select id="ps-y" data-nav="parsection">${opt('', 'Depuis le début', Y)}${years.map(y => opt(y, 'Année ' + y, Y)).join('')}</select></div>
+      <section class="card hero"><div class="eyebrow">Toutes les sections ensemble</div><div class="big num${fit(ti - to)}">${ti - to < 0 ? '−' : ''}${money(Math.abs(ti - to))}</div><div class="split num"><span>Recettes <b>${money(ti)}</b></span><span>Dépenses <b>${money(to)}</b></span></div></section>
+      ${S.ctx.sections.map(x => card(x.id, x.name)).join('')}${rows.some(r => !r.section_id) ? card('', CENTRAL) : ''}
+      <p class="note">L’association a une seule caisse. Cette page montre ce que chaque section y apporte et ce qui est dépensé pour elle. Un solde négatif veut dire que la caisse commune a payé plus que ce que la section a apporté. Une cotisation compte dans la section du membre au moment du paiement.</p>`;
+  };
+
   /* Finances --------------------------------------------------------- */
   const PAGE = 30;
   V.finances = async (sub, q) => {
@@ -1570,14 +1611,18 @@
     if (f === 'in') qy = qy.eq('kind', 'in');
     if (f === 'out') qy = qy.eq('kind', 'out');
     if (f === 'hors') qy = qy.neq('category', 'Cotisations');
+    const s = q.get('s') === 'central' || (S.ctx.sections || []).some(x => x.id === q.get('s')) ? q.get('s') : '', sq = s ? '&s=' + s : '';
+    if (s) qy = s === 'central' ? qy.is('section_id', null) : qy.eq('section_id', s);
     const rows = must(await qy.order('occurred_on', { ascending: false }).order('id', { ascending: false }).range(p * PAGE, p * PAGE + PAGE));
     const more = rows.length > PAGE; if (more) rows.pop();
     const rset = await reversedSet(rows);
-    const link = (np) => `${B()}/finances?f=${f}&p=${np}`;
+    const link = (np) => `${B()}/finances?f=${f}${sq}&p=${np}`;
     return `
+      ${s ? `<div class="card between"><span style="min-width:0"><span class="muted" style="font-size:14px">Mouvements de la section</span><br><b>${esc(sectionName(s === 'central' ? '' : s))}</b></span><a class="link" style="white-space:nowrap" href="${B()}/finances">Tout voir</a></div>` : ''}
       <div class="row" style="flex-wrap:wrap">${can('collect') ? `<a class="btn primary sm" href="${B()}/operation?type=in">+ Recette</a>` : ''}${can('spend') ? `<a class="btn ghost sm" href="${B()}/operation?type=out">${S.ctx.assoc.expense_approval ? '+ Proposer une dépense' : '+ Dépense'}</a>` : ''}</div>
       ${S.ctx.assoc.expense_approval || S.ctx.expPending ? `<a class="card between" href="${B()}/depenses"><span><b>Dépenses à valider</b><br><span class="muted" style="font-size:14px">${S.ctx.expPending ? S.ctx.expPending + ' en attente d’approbation' : 'Aucune en attente · voir l’historique'}</span></span>${S.ctx.expPending ? `<span class="pill p-late num">${S.ctx.expPending}</span>` : `<span class="chev">${I.chev}</span>`}</a>` : ''}
-      <div class="chips" role="group" aria-label="Filtrer">${[['all', 'Tout'], ['hors', 'Hors cotisations'], ['in', 'Recettes'], ['out', 'Dépenses']].map(([k, l]) => `<a class="chip" style="text-decoration:none" href="${B()}/finances?f=${k}" aria-pressed="${f === k}">${l}</a>`).join('')}</div>
+      ${s ? '' : sectionLink()}
+      <div class="chips" role="group" aria-label="Filtrer">${[['all', 'Tout'], ['hors', 'Hors cotisations'], ['in', 'Recettes'], ['out', 'Dépenses']].map(([k, l]) => `<a class="chip" style="text-decoration:none" href="${B()}/finances?f=${k}${sq}" aria-pressed="${f === k}">${l}</a>`).join('')}</div>
       <div class="list">${rows.map(t => txItem(t, rset)).join('') || '<div class="empty">Aucune opération.</div>'}</div>
       ${p || more ? `<div class="pager">${p ? `<a class="btn ghost sm" href="${link(p - 1)}">← Plus récentes</a>` : '<span></span>'}${more ? `<a class="btn ghost sm" href="${link(p + 1)}">Plus anciennes →</a>` : ''}</div>` : ''}`;
   };
@@ -1598,6 +1643,7 @@
       <p class="note"><b>${esc(col.title)}</b>${col.beneficiary ? ' · ' + esc(col.beneficiary) : ''}${approval ? '<br>La remise sera envoyée au président ou au vice-président pour approbation.' : ''}</p>
       <form class="stack" data-form="op" data-type="${type}" novalidate>${refField()}<input type="hidden" name="collection_id" value="${esc(col.id)}">
         <input type="hidden" name="category" value="${type === 'out' ? 'Autres' : 'Contributions exceptionnelles'}">
+        ${type === 'out' ? sectionField(true) : ''}
         ${type === 'in' ? `<div class="field"><label for="op-m">Contributeur</label><select id="op-m" name="member_id"><option value="">Une personne hors de l’association</option>${mem.map(m => opt(m.id, m.full_name)).join('')}</select></div>` : ''}
         ${fxFields('op')}
         <div class="field"><label for="op-a">Montant (${esc(CUR_LABEL[S.ctx.assoc.currency] || S.ctx.assoc.currency)})</label><input id="op-a" name="amount" type="number" inputmode="decimal" min="0" step="1" value="${type === 'in' && col.suggested ? esc(col.suggested) : ''}" required><p class="help num" id="op-conv" hidden></p></div>
@@ -1615,6 +1661,7 @@
         <div class="field"><label for="op-cat">Catégorie</label><select id="op-cat" name="category">${cats.map(c => opt(c, c, pre && type === 'in' ? 'Dons' : pre ? 'Projet' : '')).join('')}</select></div>
         ${fxFields('op')}
         <div class="field"><label for="op-a">Montant (${esc(CUR_LABEL[S.ctx.assoc.currency] || S.ctx.assoc.currency)})</label><input id="op-a" name="amount" type="number" inputmode="decimal" min="0" step="1" required><p class="help num" id="op-conv" hidden></p></div>
+        ${sectionField(type === 'out')}
         <div class="field"><label for="op-p">Projet lié (facultatif)</label><select id="op-p" name="project_id"><option value="">Aucun, fonds général</option>${projects.map(p => opt(p.id, p.name, pre)).join('')}</select></div>
         <div class="field"><label for="op-d">Description</label><input id="op-d" name="description" maxlength="300" placeholder="${type === 'out' ? 'Ex. achat de 20 sacs de ciment' : 'Ex. don de la famille Bah'}" required></div>
         ${type === 'in' ? `<div class="field"><label for="op-mode">Mode de paiement</label><select id="op-mode" name="payment_method">${MODES.map(x => opt(x, x)).join('')}</select></div>` : ''}
@@ -1645,7 +1692,7 @@
         <a class="btn ghost block" href="${B()}/recu/${t.id}">Reçu en PDF</a>
         <a class="btn ghost block" href="${B()}/encaisser">Enregistrer un autre paiement</a>` : `
       <section class="card stack num"><div class="between"><span class="pill ${t.kind === 'in' ? 'p-ok' : 'p-red'}">${t.kind === 'in' ? 'Recette' : 'Dépense'} · ${esc(t.category)}</span><span class="amt ${effect(t) >= 0 ? 'in' : 'out'}" style="font-size:18px">${effect(t) >= 0 ? '+' : '−'}${money(Math.abs(t.amount))}</span></div>
-        <dl class="kv" style="margin:0"><dt>Objet</dt><dd>${esc(t.description)}</dd>${t.orig_currency ? `<dt>Montant reçu</dt><dd>${origTag(t)}</dd><dt>Taux</dt><dd>1 ${esc(CUR_LABEL[t.orig_currency] || t.orig_currency)} = ${rateFmt(t.fx_rate)} ${esc(CUR_LABEL[S.ctx.assoc.currency] || S.ctx.assoc.currency)}</dd>` : ''}${m ? `<dt>Membre</dt><dd>${esc(m.full_name)}</dd>` : ''}${t.period ? `<dt>Mois</dt><dd>${pFR(t.period)}</dd>` : ''}${proj ? `<dt>Projet</dt><dd>${esc(proj.name)}</dd>` : ''}<dt>Date</dt><dd>${dFR(t.occurred_on)}</dd>${t.payment_method ? `<dt>Mode</dt><dd>${esc(t.payment_method)}</dd>` : ''}<dt>${t.approved_label ? 'Proposé par' : 'Saisi par'}</dt><dd>${esc(author ? author.full_name : t.requested_label || '—')}</dd>${t.approved_label ? `<dt>Approuvé par</dt><dd>${esc(t.approved_label)}</dd>` : ''}<dt>Saisi le</dt><dd>${dFR(t.created_at)} à ${hm(t.created_at)}</dd>${t.comment ? `<dt>${t.reversal_of ? 'Motif' : 'Commentaire'}</dt><dd>${esc(t.comment)}</dd>` : ''}</dl>
+        <dl class="kv" style="margin:0"><dt>Objet</dt><dd>${esc(t.description)}</dd>${t.orig_currency ? `<dt>Montant reçu</dt><dd>${origTag(t)}</dd><dt>Taux</dt><dd>1 ${esc(CUR_LABEL[t.orig_currency] || t.orig_currency)} = ${rateFmt(t.fx_rate)} ${esc(CUR_LABEL[S.ctx.assoc.currency] || S.ctx.assoc.currency)}</dd>` : ''}${m ? `<dt>Membre</dt><dd>${esc(m.full_name)}</dd>` : ''}${t.period ? `<dt>Mois</dt><dd>${pFR(t.period)}</dd>` : ''}${hasSections() ? `<dt>Section</dt><dd>${esc(sectionName(t.section_id))}</dd>` : ''}${proj ? `<dt>Projet</dt><dd>${esc(proj.name)}</dd>` : ''}<dt>Date</dt><dd>${dFR(t.occurred_on)}</dd>${t.payment_method ? `<dt>Mode</dt><dd>${esc(t.payment_method)}</dd>` : ''}<dt>${t.approved_label ? 'Proposé par' : 'Saisi par'}</dt><dd>${esc(author ? author.full_name : t.requested_label || '—')}</dd>${t.approved_label ? `<dt>Approuvé par</dt><dd>${esc(t.approved_label)}</dd>` : ''}<dt>Saisi le</dt><dd>${dFR(t.created_at)} à ${hm(t.created_at)}</dd>${t.comment ? `<dt>${t.reversal_of ? 'Motif' : 'Commentaire'}</dt><dd>${esc(t.comment)}</dd>` : ''}</dl>
         ${t.proof_path ? `<button class="btn ghost sm" data-act="proof" data-path="${esc(t.proof_path)}">Voir le justificatif</button><div id="proof-box"></div>` : '<span class="muted" style="font-size:14px">Aucun justificatif</span>'}</section>
       ${rev ? `<p class="note">Opération annulée le ${dFR(rev.occurred_on)} par la contre-écriture <a class="link" href="${B()}/op/${rev.id}">${txRef(rev.id)}</a>. Motif : ${esc(rev.comment)}</p>` : ''}
       ${orig ? `<p class="note">Cette ligne annule <a class="link" href="${B()}/op/${orig.id}">${txRef(orig.id)}</a>. Les deux restent visibles dans l’historique.</p>` : ''}
@@ -1683,7 +1730,7 @@
     if (n) parts.push(below1000(n, true));
     return parts.join('-');
   }
-  const CUR_WORDS = { XOF: 'francs CFA', XAF: 'francs CFA', GNF: 'francs guinéens', EUR: 'euros', USD: 'dollars', CAD: 'dollars canadiens', GBP: 'livres sterling' };
+  const CUR_WORDS = { XOF: 'francs CFA', XAF: 'francs CFA', GNF: 'francs guinéens', EUR: 'euros', USD: 'dollars', CAD: 'dollars canadiens', GBP: 'livres sterling', GMD: 'dalasis', AOA: 'kwanzas' };
 
   V.recu = async (sub) => {
     const a = S.ctx.assoc, id = Number(sub[1]);
@@ -1780,7 +1827,7 @@
           <div class="row2"><div class="field"><label for="sc-c">Ville</label><input id="sc-c" name="city" value="${esc(x && x.city)}"></div><div class="field"><label for="sc-p">Pays</label><input id="sc-p" name="country" value="${esc(x && x.country)}"></div></div>
           ${x ? `<div class="field"><label for="sc-t">Trésorier de la section</label><select id="sc-t" name="treasurer_member_id"><option value="">Aucun</option>${inSec.map(m => opt(m.id, m.full_name, x.treasurer_member_id)).join('')}</select><p class="help">Il encaisse les cotisations des membres de cette section, et rien d’autre. Rangez d’abord les membres dans la section (fiche du membre).</p></div>` : '<p class="help">Après la création, rangez les membres dans la section depuis leur fiche, puis choisissez le trésorier de la section.</p>'}
           <p class="err" hidden></p><button class="btn primary block" type="submit">${x ? 'Enregistrer' : 'Créer la section'}</button>
-          ${x ? `<button class="btn danger block" type="button" data-act="delsection" data-id="${x.id}">Supprimer la section</button><p class="help">Les membres restent dans l’association, sans section.</p>` : ''}</form>`;
+          ${x ? `<button class="btn danger block" type="button" data-act="delsection" data-id="${x.id}">Supprimer la section</button><p class="help">Les membres restent dans l’association, sans section. Une section qui a des opérations dans la caisse ne peut plus être supprimée : renommez-la.</p>` : ''}</form>`;
     }
     const act = activeMembers(), fee = hasFees() ? 1 : 0, cur = curYM();
     return `
@@ -1790,8 +1837,8 @@
         return `<section class="card stack"><div class="between"><h2>${esc(x.name)}</h2>${mg ? `<a class="link" href="${B()}/sections/${x.id}/modifier">Modifier</a>` : ''}</div>
           <span class="muted" style="font-size:14px">${esc([x.city, x.country].filter(Boolean).join(', ') || '—')}</span>
           <dl class="kv num" style="margin:0"><dt>Membres</dt><dd>${ms.length}</dd>${fee ? `<dt>À jour ce mois</dt><dd>${paid}/${ms.length}</dd><dt>En retard</dt><dd>${ms.filter(m => dues(m).isLate).length}</dd>` : ''}<dt>Trésorier</dt><dd>${tr ? esc(tr.full_name) : '<span class="muted">Aucun</span>'}</dd></dl>
-          <a class="btn ghost sm" href="${B()}/membres?f=s:${x.id}">Voir les membres</a></section>`; }).join('') || '<div class="empty">Aucune section. Une seule association suffit souvent ; créez des sections si vos membres vivent dans plusieurs villes ou pays.</div>'}
-      ${secs.length ? `<p class="muted" style="font-size:14px">${act.filter(m => !m.section_id).length} membre(s) sans section.</p>` : ''}`;
+          <div class="row" style="flex-wrap:wrap"><a class="btn ghost sm" href="${B()}/membres?f=s:${x.id}">Voir les membres</a><a class="btn ghost sm" href="${B()}/finances?s=${x.id}">Voir les mouvements</a></div></section>`; }).join('') || '<div class="empty">Aucune section. Une seule association suffit souvent ; créez des sections si vos membres vivent dans plusieurs villes ou pays.</div>'}
+      ${secs.length ? `<p class="muted" style="font-size:14px">${act.filter(m => !m.section_id).length} membre(s) sans section.</p>${sectionLink()}` : ''}`;
   };
 
   /* Collectes de solidarité ----------------------------------------- */
@@ -1881,7 +1928,7 @@
     const pending = r.status === 'En attente', mine = r.requested_by === S.user.id, solde = S.ctx.bal.in - S.ctx.bal.out;
     return `${subHead('Proposition de dépense', B() + '/depenses')}
       <section class="card stack num"><div class="between"><span class="pill ${EXP_PILL[r.status]}">${esc(r.status)}</span><span class="amt out" style="font-size:18px">−${money(r.amount)}</span></div>
-        <dl class="kv" style="margin:0"><dt>Objet</dt><dd>${esc(r.description)}</dd>${r.orig_currency ? `<dt>Montant payé</dt><dd>${origTag(r)} (1 ${esc(CUR_LABEL[r.orig_currency] || r.orig_currency)} = ${rateFmt(r.fx_rate)})</dd>` : ''}<dt>Catégorie</dt><dd>${esc(r.category)}</dd>${proj ? `<dt>Projet</dt><dd>${esc(proj.name)}</dd>` : ''}<dt>Date</dt><dd>${dFR(r.occurred_on)}</dd><dt>Proposé par</dt><dd>${esc(r.requested_label)}</dd><dt>Le</dt><dd>${dFR(r.created_at)} à ${hm(r.created_at)}</dd>${r.comment ? `<dt>Commentaire</dt><dd>${esc(r.comment)}</dd>` : ''}${r.decided_at ? `<dt>${r.status === 'Annulée' ? 'Retiré par' : r.status === 'Approuvée' ? 'Approuvé par' : 'Refusé par'}</dt><dd>${esc(r.decided_label)}, le ${dFR(r.decided_at)}</dd>` : ''}${r.decision_note ? `<dt>Motif</dt><dd>${esc(r.decision_note)}</dd>` : ''}</dl>
+        <dl class="kv" style="margin:0"><dt>Objet</dt><dd>${esc(r.description)}</dd>${r.orig_currency ? `<dt>Montant payé</dt><dd>${origTag(r)} (1 ${esc(CUR_LABEL[r.orig_currency] || r.orig_currency)} = ${rateFmt(r.fx_rate)})</dd>` : ''}<dt>Catégorie</dt><dd>${esc(r.category)}</dd>${hasSections() ? `<dt>Section</dt><dd>${esc(sectionName(r.section_id))}</dd>` : ''}${proj ? `<dt>Projet</dt><dd>${esc(proj.name)}</dd>` : ''}<dt>Date</dt><dd>${dFR(r.occurred_on)}</dd><dt>Proposé par</dt><dd>${esc(r.requested_label)}</dd><dt>Le</dt><dd>${dFR(r.created_at)} à ${hm(r.created_at)}</dd>${r.comment ? `<dt>Commentaire</dt><dd>${esc(r.comment)}</dd>` : ''}${r.decided_at ? `<dt>${r.status === 'Annulée' ? 'Retiré par' : r.status === 'Approuvée' ? 'Approuvé par' : 'Refusé par'}</dt><dd>${esc(r.decided_label)}, le ${dFR(r.decided_at)}</dd>` : ''}${r.decision_note ? `<dt>Motif</dt><dd>${esc(r.decision_note)}</dd>` : ''}</dl>
         ${r.proof_path ? `<button class="btn ghost sm" data-act="proof" data-path="${esc(r.proof_path)}">Voir le justificatif</button><div id="proof-box"></div>` : '<span class="muted" style="font-size:14px">Aucun justificatif joint</span>'}</section>
       ${r.tx_id ? `<a class="btn ghost block" href="${B()}/op/${r.tx_id}">Voir l’opération dans la caisse</a>` : ''}
       ${pending && can('approve') && !mine ? `<section class="card stack"><h2>Votre décision</h2><p class="muted num" style="margin:0;font-size:14px">Solde actuel de la caisse : ${money(solde)}${r.amount > solde ? ' : <b style="color:var(--danger)">insuffisant pour cette dépense</b>' : ''}.</p>
@@ -1908,6 +1955,7 @@
       <section class="card hero"><div class="eyebrow">Solde disponible</div><div class="big num${fit(bal.in - bal.out)}">${money(bal.in - bal.out)}</div><div class="split num"><span>Recettes <b>${money(bal.in)}</b></span><span>Dépenses <b>${money(bal.out)}</b></span></div></section>
       <section class="card stack"><div class="between"><h2>Recettes</h2><span class="muted num">${money(bal.in)}</span></div>${bars('in', bal.in)}</section>
       <section class="card stack"><div class="between"><h2>Dépenses</h2><span class="muted num">${money(bal.out)}</span></div>${bars('out', bal.out)}</section>
+      ${sectionLink()}
       ${projects.length ? `<section class="card stack"><h2>Projets</h2>${projects.map(p => { const t = tot.get(p.id) || { collected: 0, spent: 0 }; return `<a class="item" href="${B()}/p/${p.id}" style="padding:8px 0"><div class="body"><div class="t">${esc(p.name)}</div><div class="s wrap num">Collecté ${money(t.collected)} · dépensé ${money(t.spent)}</div></div><span class="pill ${p.status === 'Terminé' ? 'p-blue' : 'p-ok'}">${esc(p.status)}</span></a>`; }).join('')}</section>` : ''}
       <p class="note">Chaque opération est datée et signée par la personne qui l’a saisie. Aucune opération ne peut être modifiée ni supprimée : une erreur se corrige par une contre-écriture, visible ici par tous les membres.</p>
       <div class="between"><h2>Dernières opérations</h2><a class="link" href="${B()}/finances?f=hors">Tout voir</a></div>
@@ -2185,7 +2233,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
   /* Export des données ------------------------------------------------ */
   const csvCell = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
   function csvOut(name, head, rows) {
-    const txt = '﻿' + [head].concat(rows).map(r => r.map(c => typeof c === 'number' ? String(c) : csvCell(c)).join(';')).join('\r\n');
+    const txt = '﻿' + [head].concat(rows).map(r => r.map(c => typeof c === 'number' ? String(c).replace('.', ',') : csvCell(c)).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
     const el = document.createElement('a'); el.href = url; el.download = name; document.body.appendChild(el); el.click(); el.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -2195,12 +2243,13 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     if (!can('members')) fail('Réservé au bureau.');
     const a = S.ctx.assoc, day = todayISO();
     if (what === 'membres') {
-      const rows = S.ctx.members.slice().sort((x, y) => x.full_name.localeCompare(y.full_name, 'fr')).map(m => [m.full_name, m.phone || '', m.email || '', m.city || '', m.country || '', ROLES[m.role] || m.role, m.joined_on || '', m.active ? 'Oui' : 'Non']);
-      csvOut(`membres-${fileSlug()}-${day}.csv`, ['Nom', 'Téléphone', 'Email', 'Ville', 'Pays', 'Rôle', 'Membre depuis', 'Actif'], rows);
+      const rows = S.ctx.members.slice().sort((x, y) => x.full_name.localeCompare(y.full_name, 'fr')).map(m => [m.full_name, m.phone || '', m.email || '', m.city || '', m.country || '', ROLES[m.role] || m.role, m.joined_on || '', m.active ? 'Oui' : 'Non', m.section_id ? sectionName(m.section_id) : '']);
+      csvOut(`membres-${fileSlug()}-${day}.csv`, ['Nom', 'Téléphone', 'Email', 'Ville', 'Pays', 'Rôle', 'Membre depuis', 'Actif', 'Section'], rows);
     } else {
-      const txs = await fetchAll(() => sb.from('transactions').select('id,kind,category,amount,occurred_on,description,member_id,period,payment_method,reversal_of').eq('association_id', a.id).order('id'));
-      const rows = txs.map(t => [t.occurred_on, txRef(t.id), t.kind === 'in' ? 'Entrée' : 'Sortie', t.category, (t.kind === 'in' ? 1 : -1) * Number(t.amount), t.member_id ? memberName(t.member_id) : '', t.period || '', t.description, t.payment_method || '', t.reversal_of ? txRef(t.reversal_of) : '']);
-      csvOut(`operations-${fileSlug()}-${day}.csv`, ['Date', 'Référence', 'Type', 'Catégorie', 'Montant (' + (CUR_LABEL[a.currency] || a.currency) + ')', 'Membre', 'Période', 'Description', 'Mode de paiement', 'Annule l’opération'], rows);
+      const txs = await fetchAll(() => sb.from('transactions').select('id,kind,category,amount,occurred_on,description,member_id,period,payment_method,reversal_of,section_id,orig_amount,orig_currency,fx_rate').eq('association_id', a.id).order('id'));
+      const rows = txs.map(t => [t.occurred_on, txRef(t.id), t.kind === 'in' ? 'Entrée' : 'Sortie', t.category, (t.kind === 'in' ? 1 : -1) * Number(t.amount), t.member_id ? memberName(t.member_id) : '', t.period || '', t.description, t.payment_method || '', t.reversal_of ? txRef(t.reversal_of) : '',
+        hasSections() ? sectionName(t.section_id) : '', t.orig_currency ? (t.kind === 'in' ? 1 : -1) * Number(t.orig_amount) : '', t.orig_currency || '', t.orig_currency ? Number(t.fx_rate) : '']);
+      csvOut(`operations-${fileSlug()}-${day}.csv`, ['Date', 'Référence', 'Type', 'Catégorie', 'Montant (' + (CUR_LABEL[a.currency] || a.currency) + ')', 'Membre', 'Période', 'Description', 'Mode de paiement', 'Annule l’opération', 'Section', 'Montant d’origine', 'Monnaie d’origine', 'Taux'], rows);
     }
     toast('Fichier téléchargé');
   }
@@ -2225,7 +2274,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     const first = Math.max(cy - 5, a.created_at ? new Date(a.created_at).getFullYear() : cy - 5);
     const Y = /^\d{4}$/.test(q.get('a') || '') && Number(q.get('a')) <= cy && Number(q.get('a')) >= first ? Number(q.get('a')) : cy;
     const start = Y + '-01-01', end = (Y + 1) + '-01-01';
-    const txs = await fetchAll(() => sb.from('transactions').select('id,kind,amount,category,occurred_on').eq('association_id', a.id).lt('occurred_on', end).order('id'));
+    const txs = await fetchAll(() => sb.from('transactions').select('id,kind,amount,category,occurred_on,section_id').eq('association_id', a.id).lt('occurred_on', end).order('id'));
     const fx = t => (t.kind === 'in' ? 1 : -1) * Number(t.amount);
     const sum = (arr, k) => arr.filter(t => t.kind === k).reduce((x, t) => x + Number(t.amount), 0);
     const open = txs.filter(t => t.occurred_on < start).reduce((x, t) => x + fx(t), 0);
@@ -2259,6 +2308,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
         <section class="card stack"><h2>Mois par mois</h2><div class="sheet-wrap"><table class="sheet num"><thead><tr><th>Mois</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead><tbody>${rows.map(([p, i, o, r]) => `<tr><td>${esc(pFR(p).replace(/ \d{4}$/, ''))}</td><td>${i ? '+' : ''}${num(i)}</td><td>${o ? '−' : ''}${num(o)}</td><td>${num(r)}</td></tr>`).join('')}</tbody></table></div><span class="muted" style="font-size:14px">Montants en ${esc(CUR_LABEL[a.currency] || a.currency)}.</span></section>
         <section class="card stack"><h2>Entrées par catégorie</h2>${catList(byCat('in'))}</section>
         <section class="card stack"><h2>Dépenses par catégorie</h2>${catList(byCat('out'))}</section>
+        ${sectionTable(yr)}
         <section class="card stack"><h2>Vie de l’association</h2><dl class="kv num" style="margin:0"><dt>Membres actifs</dt><dd>${activeMembers().length}</dd><dt>Réunions tenues</dt><dd>${held}</dd></dl></section>
         ${projs.length ? `<section class="card stack"><h2>Projets</h2>${projs.map(p => { const t = tot.get(p.id) || { collected: 0 }; const pc = pct(t.collected, p.goal); return `<div class="stack" style="gap:4px"><div class="between"><b>${esc(p.name)}</b><span class="num">${pc}${NB}%</span></div><div class="bar"><i style="width:${pc}%"></i></div><span class="muted num">${money(t.collected)} sur ${money(p.goal)} · ${esc(p.status)}</span></div>`; }).join('')}</section>` : ''}
       </article>`;
@@ -2268,7 +2318,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     const a = S.ctx.assoc, cur = curYM();
     const M = /^\d{4}-\d{2}$/.test(q.get('m') || '') && q.get('m') <= cur ? q.get('m') : cur;
     const start = M + '-01', next = addMonthYM(M, 1) + '-01';
-    const txs = await fetchAll(() => sb.from('transactions').select('id,kind,amount,category,occurred_on,member_id,period,description,project_id,reversal_of').eq('association_id', a.id).lt('occurred_on', next).order('id'));
+    const txs = await fetchAll(() => sb.from('transactions').select('id,kind,amount,category,occurred_on,member_id,period,description,project_id,reversal_of,section_id').eq('association_id', a.id).lt('occurred_on', next).order('id'));
     const fx = t => (t.kind === 'in' ? 1 : -1) * Number(t.amount);
     const before = txs.filter(t => t.occurred_on < start), during = txs.filter(t => t.occurred_on >= start);
     const open = before.reduce((x, t) => x + fx(t), 0);
@@ -2312,6 +2362,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
           ${unpaid.length ? unpaidBlock(unpaid) : '<span class="ok-msg">Tout le monde a payé ce mois-ci.</span>'}</section>` : ''}
         <section class="card stack"><h2>Entrées par catégorie</h2>${catList(byCat('in'))}</section>
         <section class="card stack"><h2>Dépenses par catégorie</h2>${catList(byCat('out'))}</section>
+        ${sectionTable(during)}
         ${meets.length ? `<section class="card stack"><h2>Réunions</h2>${meets.map(m => `<div><b>${esc(m.title)}</b> · ${esc(dLong(m.starts_at))} · <span class="pill ${MEET_PILL[m.status]}">${esc(m.status)}</span>${m.minutes ? `<p class="muted" style="margin:4px 0 0;white-space:pre-line">${esc(m.minutes.slice(0, 600))}${m.minutes.length > 600 ? '…' : ''}</p>` : ''}</div>`).join('')}</section>` : ''}
         ${polls.length ? `<section class="card stack"><h2>Décisions votées</h2>${polls.map((p, i) => { const [opts, res] = pollRes[i]; const c = new Map(res.map(r => [r.option_id, Number(r.votes)])); return `<div><b>${esc(p.question)}</b><p class="muted" style="margin:2px 0 0">${opts.map(o => `${esc(o.label)} : ${c.get(o.id) || 0}`).join(' · ')}</p></div>`; }).join('')}</section>` : ''}
         ${projects.length ? `<section class="card stack"><h2>Projets en cours</h2>${projects.map(p => { const t = tot.get(p.id) || { collected: 0 }; const pc = pct(t.collected, p.goal); return `<div class="stack" style="gap:4px"><div class="between"><b>${esc(p.name)}</b><span class="num">${pc}${NB}%</span></div><div class="bar thin"><i style="width:${pc}%"></i></div><span class="muted num" style="font-size:14px">${money(t.collected)} sur ${money(p.goal)}</span></div>`; }).join('')}</section>` : ''}
@@ -2710,7 +2761,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       if (kind === 'out' && S.ctx.assoc.expense_approval) {
         const er = await sb.from('expense_requests').insert({
           association_id: S.ctx.assoc.id, category: val(fd, 'category'), amount, occurred_on: val(fd, 'occurred_on') || todayISO(),
-          description: desc, project_id: val(fd, 'project_id') || null, comment: val(fd, 'comment'), proof_path, collection_id: colId, client_ref: ref, ...fx
+          description: desc, project_id: val(fd, 'project_id') || null, comment: val(fd, 'comment'), proof_path, collection_id: colId, section_id: val(fd, 'section_id') || null, client_ref: ref, ...fx
         }).select('id').single();
         if (isDup(er.error)) { await refresh(); toast('Cette dépense était déjà envoyée'); return go(B() + '/depenses'); }
         const r = must(er);
@@ -2718,7 +2769,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       }
       const tr = await sb.from('transactions').insert({
         association_id: S.ctx.assoc.id, kind, category: val(fd, 'category'), amount, occurred_on: val(fd, 'occurred_on') || todayISO(),
-        description: desc, project_id: val(fd, 'project_id') || null, payment_method: val(fd, 'payment_method'), comment: val(fd, 'comment'), proof_path, collection_id: colId, member_id: mid, client_ref: ref, ...fx
+        description: desc, project_id: val(fd, 'project_id') || null, payment_method: val(fd, 'payment_method'), comment: val(fd, 'comment'), proof_path, collection_id: colId, member_id: mid, section_id: val(fd, 'section_id') || null, client_ref: ref, ...fx
       }).select('*').single();
       if (isDup(tr.error)) {
         const old = await sb.from('transactions').select('id').eq('association_id', S.ctx.assoc.id).eq('client_ref', ref).maybeSingle();
@@ -3191,7 +3242,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
   const setOnline = () => $('#offline').classList.toggle('hidden', navigator.onLine);
   window.addEventListener('online', setOnline); window.addEventListener('offline', setOnline); setOnline();
   document.addEventListener('change', e => { const t = e.target; if (t && t.id === 'mb-role') { const h = document.getElementById('mb-role-help'); if (h) { try { h.textContent = JSON.parse(h.dataset.roles)[t.value] || ''; } catch (_) { /* aide facultative */ } } } });
-  document.addEventListener('change', e => { const el = e.target; if (el && el.dataset && el.dataset.nav === 'rapport' && /^\d{4}-\d{2}$/.test(el.value)) go(B() + '/rapport?m=' + el.value); if (el && el.dataset && el.dataset.nav === 'rapportannuel' && /^\d{4}$/.test(el.value)) go(B() + '/rapportannuel?a=' + el.value); });
+  document.addEventListener('change', e => { const el = e.target; if (el && el.dataset && el.dataset.nav === 'rapport' && /^\d{4}-\d{2}$/.test(el.value)) go(B() + '/rapport?m=' + el.value); if (el && el.dataset && el.dataset.nav === 'rapportannuel' && /^\d{4}$/.test(el.value)) go(B() + '/rapportannuel?a=' + el.value); if (el && el.dataset && el.dataset.nav === 'parsection') go(B() + '/parsection' + (/^\d{4}$/.test(el.value) ? '?y=' + el.value : '')); });
   const onScroll = () => document.body.classList.toggle('scrolled', window.scrollY > 8);
   window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('hashchange', () => setTimeout(onScroll, 50));
   window.addEventListener('hashchange', route);
