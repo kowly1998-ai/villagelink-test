@@ -181,7 +181,7 @@ async function main() {
       const FIN = s === 'membres?fin=1', keepAssoc = Object.assign({}, ASSOC), keepN = MEMBERS.length;
       if (FIN) { Object.assign(ASSOC, { plan: 'petite', paid_until: ago(-3).slice(0, 10) }); for (let i = 0; i < 40; i++) MEMBERS.push(Object.assign({}, MEMBERS[2], { id: id(500 + i), user_id: null, role: 'membre' })); }
       await page.goto(base + (s.startsWith('#') ? s : `#/a/${AID}/${s}`), { waitUntil: 'domcontentloaded' });
-      if (FIN || TRES || page.__fin) { page.__fin = FIN || TRES; await page.reload({ waitUntil: 'domcontentloaded' }); }   // l'app garde ses données 15 s
+      if (FIN || TRES || page.__fin) { page.__fin = FIN || TRES; await page.reload({ waitUntil: 'domcontentloaded' }); errors = []; }   // l'app garde ses données 15 s ; le rechargement coupe des lectures en cours (fausses erreurs)
       await page.waitForTimeout(700);
       try { await page.waitForFunction(() => !document.querySelector('.loading'), null, { timeout: 8000 }); } catch (e) { /* vérifié plus bas */ }
       await page.waitForTimeout(250);
