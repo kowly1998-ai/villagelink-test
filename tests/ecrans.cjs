@@ -191,7 +191,7 @@ async function main() {
       if (s === 'abonnement' && (await page.locator('.pcard').count() !== 4 || await page.locator('a[href^="mailto:"][href*="Devis"]').count() !== 0)) pb.push('4 formules attendues, sans bouton de devis');
       if (s === 'abonnement?devis=1') {
         if (await page.locator('.pcard.own a[href^="mailto:"][href*="Devis"]').count() !== 1) pb.push('le bouton « Demander un devis par email » manque');
-        if (await page.locator('.pcard.own a[href^="https://wa.me/221777609210?text="]').count() !== 1) pb.push('le bouton WhatsApp du devis manque');
+        if (await page.locator('.pcard.own a[href^="https://wa.me/221707380321?text="]').count() !== 1) pb.push('le bouton WhatsApp du devis manque');
         if (await page.locator('[data-act=sub-pick]:not([disabled]), form[data-form=subreq]').count() !== 0) pb.push('un paiement en ligne reste possible au-delà de 500 membres');
       }
       if (s.startsWith('#/rejoindre/')) {
