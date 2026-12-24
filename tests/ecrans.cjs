@@ -26,7 +26,7 @@ const now = new Date(), YM = now.toISOString().slice(0, 7), TODAY = now.toISOStr
 const ago = d => new Date(now - d * 864e5).toISOString();
 const LONG = 'Mamadou Saliou Bah Diallo de Kansaghel-Ndantari Wouri';
 const BIG = 1234567890;
-const ASSOC = { id: AID, name: 'Association des ressortissants et amis de Kansaghel-Ndantari pour le développement', origin_country: 'Guinée', region: 'Labé', prefecture: 'Lélouma', village: 'Kansaghel-Ndantari', residence_country: 'Sénégal', residence_city: 'Dakar-Pikine-Guédiawaye', description: 'Association de test.', founded_on: '2020-01-01', currency: 'GNF', fee_amount: 150000, fee_due_day: 5, dues_start: '2026-01-01', invite_code: 'ABCD1234', plan: 'federation', created_by: UID, created_at: '2026-01-01T00:00:00Z', expense_approval: true, trial_ends: '2099-01-01', paid_until: null, blocked_at: null, blocked_reason: null, cover_path: null };
+const ASSOC = { id: AID, name: 'Association des ressortissants et amis de Kansaghel-Ndantari pour le développement', origin_country: 'Guinée', region: 'Labé', prefecture: 'Lélouma', village: 'Kansaghel-Ndantari', residence_country: 'Sénégal', residence_city: 'Dakar-Pikine-Guédiawaye', description: 'Association de test.', founded_on: '2020-01-01', currency: 'GNF', fee_amount: 150000, fee_due_day: 5, dues_start: '2026-01-01', invite_code: 'ABCD1234', plan: 'federation', created_by: UID, created_at: '2026-01-01T00:00:00Z', expense_approval: true, dues_private: false, trial_ends: '2099-01-01', paid_until: null, blocked_at: null, blocked_reason: null, cover_path: null };
 const mem = (mid, uid, name, role, extra) => Object.assign({ id: mid, association_id: AID, user_id: uid, full_name: name, phone: '+224 620 00 00 00', email: 'membre.avec.une.adresse.tres.longue@exemple-de-domaine.org', city: 'Conakry-Ratoma-Kaloum', country: 'Guinée', role, joined_on: '2026-01-01', active: true, created_at: '2026-01-01T00:00:00Z', pending: false, created_by_join: false, section_id: SID, category_id: KID }, extra || {});
 const MEMBERS = [mem(ME, UID, 'Alpha Test Président', 'president'), mem(M2, null, LONG, 'membre'), mem(M3, UID2, 'Woury Diallo Trésorière de section', 'tresorier')];
 const TX = [
@@ -45,6 +45,11 @@ const T = {
     { association_id: AID, section_id: SID2, year: now.getUTCFullYear(), orig_currency: 'GMD', total_in: BIG, total_out: 0, orig_in: 10288065.75, orig_out: 0 },
     { association_id: AID, section_id: SID2, year: now.getUTCFullYear() - 1, orig_currency: 'AOA', total_in: 0, total_out: BIG * 2, orig_in: 0, orig_out: 259912818 },
     { association_id: AID, section_id: null, year: now.getUTCFullYear(), orig_currency: '', total_in: BIG * 3, total_out: 987654321, orig_in: 0, orig_out: 0 }],
+  // Totaux par mois (v2.12.0) : ils servent aux rapports du mois et de l'année
+  v_month_totals: [
+    { association_id: AID, month: YM, kind: 'in', category: 'Cotisations', section_id: SID, total: BIG * 5 },
+    { association_id: AID, month: YM, kind: 'in', category: 'Dons', section_id: SID2, total: BIG },
+    { association_id: AID, month: YM, kind: 'out', category: 'Projets', section_id: null, total: 987654321 }],
   v_project_totals: [{ project_id: PID, collected: BIG * 3, spent: 987654321 }],
   v_collection_totals: [{ collection_id: CID, collected: BIG, given: 500000000, contributions: 42 }],
   projects: [{ id: PID, association_id: AID, name: 'Forage et château d’eau du quartier haut de Kansaghel-Ndantari', type: 'Eau', description: 'Un forage avec pompe solaire pour 2 000 habitants.', goal: BIG * 5, lead_member_id: M2, status: 'En cours', start_on: '2026-01-01', end_on: '2026-12-31', created_by: UID, created_at: ago(30), public_slug: 'forage-kansaghel', public_contact: '+224 620 00 00 00' }],
@@ -73,6 +78,7 @@ const RPC = {
   member_contacts: () => MEMBERS.map(m => ({ id: m.id, phone: m.phone, email: m.email })),
   poll_results: () => [{ option_id: O1, votes: 12 }, { option_id: O2, votes: 3 }],
   server_now: () => new Date().toISOString(),
+  dues_progress: () => [{ section_id: null, is_total: true, due: 48, paid: 30, collected: BIG, expected: BIG * 2 }, { section_id: SID, is_total: false, due: 40, paid: 25, collected: BIG, expected: BIG * 2 }],
   assoc_status: () => 'trial', am_owner: () => false, exemption_reasons: () => [],
   // Tableau de bord du propriétaire (#/admin), avec de longs noms et des montants au milliard
   owner_stats: () => ({ generated_at: now.toISOString(), associations: 1234, associations_30d: 56, members: 98765, members_on_app: 54321, accounts: 77777, accounts_30d: 999, active_users_7d: 4321, active_users_30d: 8765, tx_30d: 123456, push_devices: 42,
@@ -92,9 +98,14 @@ const RPC = {
   sub_quote: (b) => DEVIS ? { plan: 'devis', amount: null, months: b && b.p_months || 12, members: 620, discounted: false } : ({ plan: 'moyenne', amount: b && b.p_months === 1 ? 7500 : 37500, months: b && b.p_months || 12, members: 60, discounted: !(b && b.p_months === 1) })
 };
 
+// Cotisations réservées au bureau (v2.12.0) : ce que la base donne alors à un simple membre (voir la migration v2_12_0).
+let PRIV = false;
+const PRIV_ROW = { transactions: r => !r.member_id || r.member_id === M3, v_member_paid: r => r.member_id === M3, payment_claims: r => r.member_id === M3, member_exemptions: r => r.member_id === M3, activity_log: r => !/cotisation|avoir payé/.test(r.message) };
+
 // Lecture des filtres simples de l'API (col=eq.x, col=in.(a,b), limit) pour servir les fiches.
 function query(table, u) {
   let list = (T[table] || []).slice();
+  if (PRIV && PRIV_ROW[table]) list = list.filter(PRIV_ROW[table]);
   for (const [k, v] of u.searchParams) {
     if (k === 'select' || k === 'order' || k === 'offset') continue;
     if (k === 'limit') { list = list.slice(0, Number(v)); continue; }
@@ -143,6 +154,7 @@ const OVERFLOW = () => {
 
 const PRES = ['', 'vie', 'caisse', 'membres', 'membres?f=late', `m/${M2}`, 'cotisations', 'cotisations?f=late', 'cotisations?f=claims', 'encaisser', `encaisser?m=${M2}`, 'abonnement', 'abonnement?devis=1', 'payer', 'finances', `finances?s=${SID}`, 'finances?s=central', 'parsection', `parsection?y=${now.getUTCFullYear()}`, 'operation?type=in', 'operation?type=out', 'op/1', 'op/1?recu=1', 'op/2', 'sections', 'collectes', `collecte/${CID}`, 'depenses', 'depense/1', 'transparence', 'projets', `p/${PID}`, 'annonces', 'reunions', `r/${RID}`, `r/${RID}/feuille`, 'votes', `vote/${VID}`, 'documents', `rapport?m=${YM}`, 'rapportannuel', 'notifications', 'discussion', 'journal', 'plus', 'parametres', '#/admin'];
 const MEMB = ['', 'cotisations', 'payer', 'finances', 'plus'];
+const PRIVE = ['', 'membres', 'membres?f=late', `m/${M2}`, `m/${M3}`, 'cotisations', 'cotisations?f=late', 'finances', `finances?s=${SID}`, 'op/1', 'sections', `collecte/${CID}`, 'transparence', `p/${PID}`, `rapport?m=${YM}`, 'rapportannuel', 'journal', 'notifications', 'parametres'];
 PRES.splice(1, 0, 'membres?fin=1');   // fin d'abonnement proche avec trop de membres pour la formule (v2.10.1)
 PRES.push('#/rejoindre/AB12CD34');   // lien d'invitation (v2.4.0) : le code est prérempli
 // FIRSTSTEPS=1 : association toute neuve (sans numéro Wave ni Orange Money) pour voir la carte « Premiers pas ».
@@ -161,10 +173,11 @@ async function main() {
   const ref = (fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8').match(/https:\/\/(\w+)\.supabase/) || [])[1];
   const { chromium } = require('playwright');
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-  const runs = [['président', UID, 'light', PRES], ['président', UID, 'dark', PRES], ['membre', UID2, 'light', MEMB]];
+  const runs = [['président', UID, 'light', PRES], ['président', UID, 'dark', PRES], ['membre', UID2, 'light', MEMB], ['membre (cotisations réservées)', UID2, 'light', PRIVE]];
   for (const [who, uid, theme, screens] of runs) {
     console.log(`Écrans du ${who}, thème ${theme === 'light' ? 'clair' : 'sombre'} (360 px)`);
-    if (who === 'membre') { MEMBERS[2].role = 'membre'; } else { MEMBERS[2].role = 'tresorier'; }
+    PRIV = who.includes('réservées'); ASSOC.dues_private = PRIV; if (PRIV) T.sections[0].treasurer_member_id = null;
+    if (who.startsWith('membre')) { MEMBERS[2].role = 'membre'; } else { MEMBERS[2].role = 'tresorier'; }
     const exp = Math.floor(Date.now() / 1000) + 3600 * 5;
     const jwt = [b64u({ alg: 'HS256', typ: 'JWT' }), b64u({ sub: uid, role: 'authenticated', aud: 'authenticated', aal: 'aal2', exp }), 'sig'].join('.');
     const session = { access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 18000, expires_at: exp, user: { id: uid, aud: 'authenticated', role: 'authenticated', email: 'test@exemple.fr', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
@@ -219,6 +232,20 @@ async function main() {
         const csv = dl ? fs.readFileSync(await dl.path(), 'utf8') : '';
         if (!/"Section";"Montant d’origine";"Monnaie d’origine";"Taux"/.test(csv) || !/;"Antenne de Banjul et de toute la Gambie";125000,5;"GMD";120,25/.test(csv)) pb.push('l’export des opérations n’a pas la section ou la monnaie d’origine');
       }
+      if (PRIV) {   // aucun paiement, retard ni reste à payer d'un autre membre ne doit apparaître, et les totaux restent là
+        const flat = txt.replace(/\s+/g, ' ');
+        if (!['membres', `m/${M2}`, 'sections', `collecte/${CID}`, 'parametres', `p/${PID}`, 'membres?f=late'].includes(s) && flat.includes(LONG)) pb.push('le nom d’un autre membre apparaît');
+        if (/^membres/.test(s) && await page.locator('#mlist .pill').count() > 1) pb.push('l’état de cotisation d’un autre membre apparaît dans la liste');
+        if (s === 'membres' && /En retard \(/.test(flat)) pb.push('le filtre « En retard » apparaît');
+        if (s === `m/${M2}` && (!/réservé au bureau/.test(flat) || /Total dû|Reste |payé/.test(flat))) pb.push('la fiche d’un autre membre montre ses cotisations');
+        if (s === `m/${M3}` && !/Total dû/.test(flat)) pb.push('le membre ne voit plus ses propres cotisations');
+        if (s.startsWith('cotisations') && (!/30\/48 membres/.test(flat) || !/Mes paiements/.test(flat) || /Relancer|En retard \(/.test(flat))) pb.push('l’écran des cotisations n’est pas celui d’un simple membre');
+        if (s.startsWith('finances') && !flat.replace(/\s/g, '').includes(String(BIG * 5))) pb.push('le total des cotisations manque dans les mouvements');
+        if (s === 'op/1' && !/réservé au bureau/.test(flat)) pb.push('l’opération d’un autre membre s’affiche');
+        if (s.startsWith('rapport?') && (!/30\/48 à jour/.test(flat) || !/18 membres\. Les noms sont réservés/.test(flat))) pb.push('le rapport ne donne pas le nombre de membres à jour sans les noms');
+        if (s === 'parametres' && await page.locator('input[name=dues_private]:checked:disabled').count() !== 1) pb.push('le réglage n’est pas visible (et bloqué) pour un membre');
+      }
+      if (s === 'parametres' && who === 'président' && await page.locator('input[name=dues_private]:not([disabled]):not(:checked)').count() !== 1) pb.push('le réglage « Réserver au bureau » manque');
       if (s === 'abonnement' && (await page.locator('.pcard').count() !== 4 || await page.locator('a[href^="mailto:"][href*="Devis"]').count() !== 0)) pb.push('4 formules attendues, sans bouton de devis');
       if (s === 'abonnement?devis=1') {
         if (await page.locator('.pcard.own a[href^="mailto:"][href*="Devis"]').count() !== 1) pb.push('le bouton « Demander un devis par email » manque');
@@ -236,7 +263,7 @@ async function main() {
       if (!s && !process.env.FIRSTSTEPS) {   // Alerte « numéros de paiement changés » (audit S9) : chez le président seulement
         const n = await page.locator('.pay-alert').count();
         if (who === 'président' && n !== 1) pb.push('l’alerte « Numéros de paiement changés » manque');
-        if (who === 'membre' && n !== 0) pb.push('l’alerte des numéros s’affiche chez un simple membre');
+        if (who.startsWith('membre') && n !== 0) pb.push('l’alerte des numéros s’affiche chez un simple membre');
         if (who === 'président' && n === 1 && theme === 'dark') {
           await page.click('.pay-alert [data-act=paynum-ok]'); await page.waitForTimeout(1200);
           if (await page.locator('.pay-alert').count() !== 0) pb.push('l’alerte des numéros ne disparaît pas après confirmation');

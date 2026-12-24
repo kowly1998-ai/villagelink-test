@@ -218,6 +218,11 @@
   const MM = [['Wave', 'wave'], ['Orange Money', 'orange'], ['Free Money', 'free']];
   const mmAvail = () => { const p = S.ctx.payNums; return p ? MM.filter(([, k]) => p[k]) : []; };
   const claimsToConfirm = () => (S.ctx.claims || []).filter(c => canCollectFor(S.ctx.byId.get(c.member_id)));
+  // Cotisations réservées au bureau (v2.12.0, réglage du président) : la base ne donne à un simple membre que SES
+  // paiements, et au trésorier de section ceux de sa section (my_limited_assoc_ids). Ici on adapte seulement l'affichage.
+  const duesHidden = () => !!(S.ctx && S.ctx.assoc.dues_private && S.ctx.me && !['president', 'vice_president', 'secretaire', 'tresorier'].includes(S.ctx.me.role));
+  const seesDues = m => !duesHidden() || !!(m && (m.id === S.ctx.me.id || (m.section_id && mySections().includes(m.section_id))));
+  const DUES_NOTE = 'Dans votre association, le détail des cotisations de chaque membre est réservé au bureau. Les totaux restent visibles par tous.';
   const canSetPayNums = () => !!(S.ctx && S.ctx.me && ['president', 'tresorier'].includes(S.ctx.me.role));
   const secName = id => ((S.ctx.sections || []).find(x => x.id === id) || {}).name || '';
   const CAT_IN = ['Dons', 'Contributions exceptionnelles', 'Autres'];
@@ -275,9 +280,26 @@
     const me = members.find(m => m.user_id === S.user.id) || null;
     S.ctx = { loadedAt: Date.now(), feeHist, catHist, lastMsg, notif, expPending, payNums, claims, exempts, sections, cats, lastLog, assoc: a, me, members, byId: new Map(members.map(m => [m.id, m])), paidMap,
       bal: { in: Number(bal ? bal.total_in : 0), out: Number(bal ? bal.total_out : 0) } };
+    if (duesHidden()) {
+      S.ctx.prog = await duesProgress(id, curYM());
+      // Le réglage vient d'être activé : on efface de ce téléphone les paiements des autres, gardés pour le mode hors ligne.
+      if (store.get('vl:prive:' + id) !== '1') { clearOfflineData(); store.set('vl:prive:' + id, '1'); }
+    } else if (store.get('vl:prive:' + id) === '1') store.set('vl:prive:' + id, '0');
     store.set('vl:last', id);
     return S.ctx;
   }
+  // Combien de membres sont à jour pour un mois, sans dire lesquels : calculé par la base (dues_progress).
+  async function duesProgress(id, period) {
+    const r = await sb.rpc('dues_progress', { p_assoc: id, p_period: period }).then(x => (x.error ? null : x.data), () => null);
+    const row = x => ({ due: Number(x ? x.due : 0), paid: Number(x ? x.paid : 0), collected: Number(x ? x.collected : 0), expected: Number(x ? x.expected : 0) });
+    return { ok: !!r, total: row((r || []).find(x => x.is_total)), secs: new Map((r || []).filter(x => !x.is_total).map(x => [x.section_id || '', row(x)])) };
+  }
+  // Même résumé pour tout le monde : calculé sur le téléphone, ou par la base quand le détail est réservé au bureau.
+  const duesCount = async p => {
+    if (duesHidden()) return ((S.ctx.prog && p === curYM()) ? S.ctx.prog : await duesProgress(S.ctx.assoc.id, p)).total;
+    const l = activeMembers().filter(m => dueIn(m, p));
+    return { due: l.length, paid: l.filter(m => paidFor(m.id, p) >= feeOf(m, p)).length, collected: l.reduce((s, m) => s + Math.min(paidFor(m.id, p), feeOf(m, p)), 0), expected: l.reduce((s, m) => s + feeOf(m, p), 0) };
+  };
   const refresh = () => loadCtx(S.ctx.assoc.id);
   /* Photo de couverture : réduite sur le téléphone avant l'envoi (environ 150 Ko) */
   async function shrinkImage(file) {
@@ -349,11 +371,12 @@
   }
   const activeMembers = () => S.ctx.members.filter(m => m.active && !m.pending);
   const pendingMembers = () => S.ctx.members.filter(m => m.pending);
-  const lateMembers = () => activeMembers().filter(m => dues(m).isLate);
+  const lateMembers = () => activeMembers().filter(m => seesDues(m) && dues(m).isLate);
   const memberName = id => (S.ctx.byId.get(id) || {}).full_name || 'Membre retiré';
   const statusPill = m => {
     if (m.pending) return '<span class="pill p-late">Demande en attente</span>';
     if (!m.active) return '<span class="pill p-blue">Retiré</span>';
+    if (!seesDues(m)) return '';
     if (!feeOf(m)) return hasFees() ? '<span class="pill p-blue">Dispensé</span>' : '';
     const d = dues(m);
     if (!d.isLate && exemptOf(m, curYM())) return '<span class="pill p-blue">Dispensé</span>';
@@ -945,9 +968,7 @@
       projCard = `<a class="card stack" href="${B()}/projets/nouveau"><span class="eyebrow">Projets</span><h2>Créer le premier projet du village</h2><span class="muted">Forage, école, mosquée… Chaque projet affiche sa barre de progression.</span></a>`;
     }
     const act = activeMembers(), late = lateMembers().length;
-    const dueNow = act.filter(m => dueIn(m, cur));
-    const collected = dueNow.reduce((s, m) => s + Math.min(paidFor(m.id, cur), feeOf(m, cur)), 0), expected = dueNow.reduce((s, m) => s + feeOf(m, cur), 0);
-    const paidCount = dueNow.filter(m => paidFor(m.id, cur) >= feeOf(m, cur)).length;
+    const { due: dueN, paid: paidCount, collected, expected } = await duesCount(cur);
     const bal = S.ctx.bal, solde = bal.in - bal.out, CURL = esc(CUR_LABEL[a.currency] || 'FCFA');
     const inMonth = recentTx.filter(t => t.kind === 'in' && ym(t.occurred_on) === cur).reduce((x, t) => x + Number(t.amount), 0);
     const outMonth = recentTx.filter(t => t.kind === 'out' && ym(t.occurred_on) === cur).reduce((x, t) => x + Number(t.amount), 0);
@@ -1001,7 +1022,7 @@
       fee && late && (pres || trea) ? todo(`${B()}/cotisations?f=late`, I.users, `${late} membre${late > 1 ? 's n’ont' : ' n’a'} pas payé`, `Cotisation de ${esc(pFR(cur))}`, false) : '',
       act.length <= 1 && can('members') && !firstSteps ? todo(`${B()}/membres/import`, I.list, 'Ajoutez la liste des membres', 'Collez-la depuis votre cahier, Excel ou WhatsApp.', false) : ''
     ].join('');
-    const monthCard = fee && (pres || trea) && dueNow.length ? `<section class="card stack"><div class="between"><span class="eyebrow">${esc(monthName)}</span><b class="num">${paidCount} sur ${dueNow.length} ont payé</b></div><div class="bar"><i style="width:${pct(collected, expected)}%"></i></div><span class="muted num" style="font-size:14px">${money(collected)} sur ${money(expected)} collectés</span></section>` : '';
+    const monthCard = fee && (pres || trea) && dueN ? `<section class="card stack"><div class="between"><span class="eyebrow">${esc(monthName)}</span><b class="num">${paidCount} sur ${dueN} ont payé</b></div><div class="bar"><i style="width:${pct(collected, expected)}%"></i></div><span class="muted num" style="font-size:14px">${money(collected)} sur ${money(expected)} collectés</span></section>` : '';
     // Montant au milliard (francs guinéens) : chiffre plus petit, la monnaie passe à la ligne si besoin.
     const boxSm = n => (String(Math.round(Math.abs(Number(n) || 0))).length >= 10 ? ' class="sm"' : '');
     const presCash = `<section class="card hero"><span class="eyebrow">Dans la caisse</span><div class="big num${fit(solde)}">${num(solde)} <span class="cur">${CURL}</span></div>
@@ -1064,7 +1085,7 @@
     if (sub[1] === 'import') return importView();
     const f = q.get('f') || 'all';
     const late = lateMembers().length, noApp = activeMembers().filter(m => !m.user_id).length, inactive = S.ctx.members.filter(m => !m.active && !m.pending).length;
-    const chips = [['all', 'Tous (' + activeMembers().length + ')'], ['bureau', 'Bureau'], ['late', 'En retard (' + late + ')'], ['noapp', 'Sans application (' + noApp + ')']];
+    const chips = [['all', 'Tous (' + activeMembers().length + ')'], ['bureau', 'Bureau'], ...(duesHidden() && !mySections().length ? [] : [['late', 'En retard (' + late + ')']]), ['noapp', 'Sans application (' + noApp + ')']];
     (S.ctx.cats || []).forEach(c => chips.push(['c:' + c.id, c.name + ' (' + activeMembers().filter(m => m.category_id === c.id).length + ')']));
     (S.ctx.sections || []).forEach(x => chips.push(['s:' + x.id, x.name + ' (' + activeMembers().filter(m => m.section_id === x.id).length + ')']));
     if (inactive) chips.push(['inactive', 'Retirés (' + inactive + ')']);
@@ -1084,7 +1105,7 @@
       const s = input.value.trim().toLowerCase();
       let l = S.ctx.members.filter(m => f === 'pending' ? m.pending : f === 'inactive' ? (!m.active && !m.pending) : (m.active && !m.pending));
       if (f === 'bureau') l = l.filter(m => m.role !== 'membre');
-      if (f === 'late') l = l.filter(m => dues(m).isLate);
+      if (f === 'late') l = l.filter(m => seesDues(m) && dues(m).isLate);
       if (f === 'noapp') l = l.filter(m => !m.user_id);
       if (f.startsWith('s:')) l = l.filter(m => m.section_id === f.slice(2));
       if (f.startsWith('c:')) l = l.filter(m => m.category_id === f.slice(2));
@@ -1103,20 +1124,20 @@
     const m = S.ctx.byId.get(sub[1]);
     if (!m) return `${subHead('Membre introuvable', B() + '/membres')}`;
     if (sub[2] === 'modifier') return memberForm(m);
-    const d = dues(m), fee = feeOf(m);
+    const sees = seesDues(m), d = sees ? dues(m) : { owed: [], late: [], remaining: 0 }, fee = feeOf(m);
     const hist = must(await sb.from('transactions').select('*').eq('association_id', S.ctx.assoc.id).eq('member_id', m.id).order('occurred_on', { ascending: false }).order('id', { ascending: false }).limit(60));
     const rset = await reversedSet(hist);
     const start = [ym(S.ctx.assoc.dues_start), ym(m.joined_on)].sort().pop(), cur = curYM();
     // Les mois payés d'avance s'affichent aussi (paiement réparti sur plusieurs mois).
     const ahead = [...S.ctx.paidMap.keys()].filter(k => k.startsWith(m.id + '|')).map(k => k.split('|')[1]).filter(p => p > cur).sort().pop();
-    const periods = fee && start <= cur ? monthsBetween(start, ahead || cur).reverse().slice(0, 12 + (ahead ? monthsBetween(cur, ahead).length - 1 : 0)) : [];
+    const periods = sees && fee && start <= cur ? monthsBetween(start, ahead || cur).reverse().slice(0, 12 + (ahead ? monthsBetween(cur, ahead).length - 1 : 0)) : [];
     const relance = relanceText(m, d);
     return `${subHead('Fiche membre', B() + '/membres')}
       <div class="row"><div class="av lg">${esc(initials(m.full_name))}</div><div style="min-width:0"><h2 style="font-size:20px">${esc(m.full_name)}</h2><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px"><span class="pill p-blue">${esc(ROLES[m.role])}</span>${statusPill(m)}</div></div></div>
       <section class="card"><dl class="kv num" style="margin:0"><dt>Téléphone</dt><dd>${esc(m.phone) || '<span class="muted">—</span>'}</dd><dt>Email</dt><dd>${esc(m.email) || '<span class="muted">—</span>'}</dd><dt>Résidence</dt><dd>${esc([m.city, m.country].filter(Boolean).join(', ')) || '<span class="muted">—</span>'}</dd>${m.section_id ? `<dt>Section</dt><dd>${esc(secName(m.section_id))}${(S.ctx.sections || []).some(x => x.treasurer_member_id === m.id) ? ' · trésorier de section' : ''}</dd>` : ''}${(S.ctx.cats || []).length ? `<dt>Catégorie</dt><dd>${catOf(m) ? esc(catOf(m).name) : 'Cotisation générale'}${hasFees() ? ' · ' + (fee ? money(fee) + ' par mois' : 'dispensé') : ''}</dd>` : ''}<dt>Adhésion</dt><dd>${dFR(m.joined_on)}</dd><dt>Application</dt><dd>${m.user_id ? 'Oui' : 'Non, suivi par le trésorier'}</dd></dl></section>
       ${periods.length ? `<section class="card stack"><h2>Cotisations</h2>${periods.map(p => { const pd = paidFor(m.id, p), fee = feeOf(m, p); return `<div class="between num"><span>${pFR(p)}</span>${pd >= fee ? `<span class="pill p-ok">${money(pd)} payé</span>` : exemptOf(m, p) ? '<span class="pill p-blue">Dispensé</span>' : p > cur ? `<span class="pill p-blue">${pd ? money(pd) + ' payé d’avance' : 'À venir'}</span>` : `<span class="pill ${d.late.includes(p) ? 'p-late' : 'p-blue'}">Reste ${money(fee - pd)}</span>`}</div>`; }).join('')}
         ${d.remaining ? `<div class="between num" style="border-top:1px solid var(--line);padding-top:10px"><b>Total dû</b><b style="color:var(--warn)">${money(d.remaining)}</b></div>` : ''}</section>` : ''}
-      ${await exemptCard(m)}
+      ${sees ? await exemptCard(m) : `<p class="note">${DUES_NOTE}</p>`}
       <div class="stack">
         ${canCollectFor(m) && m.active && !m.pending ? `<a class="btn primary block" href="${B()}/encaisser?m=${m.id}">Enregistrer un paiement</a>` : ''}
         ${d.owed.length ? `<a class="btn wa block" target="_blank" rel="noopener" href="${waTo(m.phone, relance)}">${I.wa} Relancer sur WhatsApp</a>` : ''}
@@ -1170,7 +1191,7 @@
           <div class="row2"><div class="field"><label for="ex-f">À partir de</label><input id="ex-f" name="from" type="month" value="${cur}"></div><div class="field"><label for="ex-t">Jusqu’à (facultatif)</label><input id="ex-t" name="to" type="month"></div></div>
           <div class="field"><label for="ex-r">Motif (visible par le bureau seulement)</label><select id="ex-r" name="reason">${EX_REASONS.map(x => opt(x, x)).join('')}</select></div>
           <p class="err" hidden></p><button class="btn primary block" type="submit">Accorder la dispense</button>
-          <p class="help" style="margin:0">Tous les membres verront que ${esc(m.full_name)} est dispensé, sans le motif.</p></form></details>` : ''}
+          <p class="help" style="margin:0">${S.ctx.assoc.dues_private ? 'Seuls le bureau, le trésorier de sa section et lui-même verront cette dispense.' : `Tous les membres verront que ${esc(m.full_name)} est dispensé, sans le motif.`}</p></form></details>` : ''}
       <form class="stack" data-form="exend" id="exend" hidden novalidate><div class="field"><label for="ex-l">Dernier mois dispensé</label><input id="ex-l" name="last" type="month" value="${addMonth(cur, -1)}"><p class="help">Il cotise de nouveau à partir du mois suivant.</p></div><input type="hidden" name="id"><p class="err" hidden></p><button class="btn primary block" type="submit">Mettre fin à la dispense</button></form></section>`;
   }
 
@@ -1247,11 +1268,12 @@
     const a = S.ctx.assoc, fee = Number(a.fee_amount) || 0, cur = curYM(), cats = S.ctx.cats || [];
     if (!hasFees()) return `<h1>Cotisations</h1><section class="card stack"><h2>Aucune cotisation définie</h2><p class="muted" style="margin:0">Fixez le montant mensuel et le jour d’échéance pour suivre qui est à jour.</p>${can('settings') ? `<a class="btn primary" href="${B()}/parametres">Définir la cotisation</a>` : '<p class="help">Seul le président peut la définir.</p>'}</section>`;
     const toConf = claimsToConfirm();
-    const f = q.get('f') || (toConf.length ? 'claims' : 'late');
+    // Détail réservé au bureau : un simple membre voit ses propres paiements et le résumé, sans aucun nom.
+    const mineOnly = duesHidden() && !mySections().length;
+    const f = mineOnly ? 'recent' : q.get('f') || (toConf.length ? 'claims' : 'late');
     const late = lateMembers().sort((x, y) => dues(y).remaining - dues(x).remaining || x.full_name.localeCompare(y.full_name, 'fr'));
     const dueNow = activeMembers().filter(m => dueIn(m, cur));
-    const collected = dueNow.reduce((s, m) => s + Math.min(paidFor(m.id, cur), feeOf(m, cur)), 0), expected = dueNow.reduce((s, m) => s + feeOf(m, cur), 0);
-    const paidCount = dueNow.filter(m => paidFor(m.id, cur) >= feeOf(m, cur)).length;
+    const { due: dueN, paid: paidCount, collected, expected } = await duesCount(cur), prog = duesHidden() ? S.ctx.prog : null;
     let list = '';
     if (f === 'claims') {
       list = `<p class="note" style="margin:0"><b>Avant de confirmer</b>, ouvrez VOTRE application Wave, Orange Money ou Free Money et vérifiez que l’argent est bien arrivé. Ne vous fiez jamais à un SMS ni à une capture d’écran. Wave permet d’annuler un envoi pendant une heure : pour un paiement Wave très récent, attendez une heure avant de confirmer.</p>
@@ -1276,16 +1298,16 @@
       list = `<div class="list">${recent.map(t => txItem(t, rset)).join('') || '<div class="empty">Aucun paiement enregistré.</div>'}</div>`;
     }
     const secs = S.ctx.sections || [];
-    const secRows = secs.map(x => { const ms = dueNow.filter(m => m.section_id === x.id); return { x, n: ms.length, paid: ms.filter(m => paidFor(m.id, cur) >= feeOf(m, cur)).length, got: ms.reduce((t, m) => t + Math.min(paidFor(m.id, cur), feeOf(m, cur)), 0), late: ms.filter(m => dues(m).isLate).length }; });
+    const secRows = prog ? secs.filter(x => prog.secs.has(x.id)).map(x => { const g = prog.secs.get(x.id); return { x, n: g.due, paid: g.paid, got: g.collected, late: 0 }; }) : secs.map(x => { const ms = dueNow.filter(m => m.section_id === x.id); return { x, n: ms.length, paid: ms.filter(m => paidFor(m.id, cur) >= feeOf(m, cur)).length, got: ms.reduce((t, m) => t + Math.min(paidFor(m.id, cur), feeOf(m, cur)), 0), late: ms.filter(m => dues(m).isLate).length }; });
     const noSec = dueNow.filter(m => !m.section_id);
-    const secCard = secs.length ? `<section class="card stack"><div class="between"><h2>Par section</h2><a class="link" href="${B()}/sections">Gérer</a></div>${secRows.map(r => `<a class="between num" href="${B()}/membres?f=s:${r.x.id}" style="text-decoration:none;color:inherit;gap:10px"><span style="min-width:0"><b>${esc(r.x.name)}</b><br><span class="muted" style="font-size:14px">${r.paid}/${r.n} à jour${r.late ? ' · ' + r.late + ' en retard' : ''}</span></span><b>${money(r.got)}</b></a>`).join('')}${noSec.length ? `<span class="muted" style="font-size:14px">${noSec.length} membre${noSec.length > 1 ? 's' : ''} sans section</span>` : ''}</section>` : '';
+    const secCard = secRows.length ? `<section class="card stack"><div class="between"><h2>Par section</h2><a class="link" href="${B()}/sections">${can('sections') ? 'Gérer' : 'Voir'}</a></div>${secRows.map(r => `<a class="between num" href="${B()}/membres?f=s:${r.x.id}" style="text-decoration:none;color:inherit;gap:10px"><span style="min-width:0"><b>${esc(r.x.name)}</b><br><span class="muted" style="font-size:14px">${r.paid}/${r.n} à jour${r.late ? ' · ' + r.late + ' en retard' : ''}</span></span><b>${money(r.got)}</b></a>`).join('')}${noSec.length ? `<span class="muted" style="font-size:14px">${noSec.length} membre${noSec.length > 1 ? 's' : ''} sans section</span>` : ''}</section>` : '';
     return `<div class="between"><h1>Cotisations</h1></div>
       ${payCard()}
-      <section class="card stack"><div class="between"><span class="eyebrow">${pFR(cur)}</span><span class="pill p-blue num">${paidCount}/${dueNow.length} membres</span></div>
+      <section class="card stack"><div class="between"><span class="eyebrow">${pFR(cur)}</span><span class="pill p-blue num">${paidCount}/${dueN} membres</span></div>
         <div class="num" style="font-family:var(--f-display);font-size:24px;font-weight:700">${money(collected)} <span class="muted" style="font-size:14px;font-family:var(--f-body);font-weight:500">sur ${money(expected)}</span></div>
         <div class="bar"><i style="width:${pct(collected, expected)}%"></i></div>
-        <span class="muted num" style="font-size:14px">Reste à encaisser, arriérés compris : ${money(activeMembers().reduce((s, m) => s + dues(m).remaining, 0))}</span></section>
-      <div class="chips" role="group" aria-label="Filtrer">${toConf.length ? `<a class="chip" style="text-decoration:none" href="${B()}/cotisations?f=claims" aria-pressed="${f === 'claims'}">À confirmer (${toConf.length})</a>` : ''}<a class="chip" style="text-decoration:none" href="${B()}/cotisations?f=late" aria-pressed="${f === 'late'}">En retard (${late.length})</a><a class="chip" style="text-decoration:none" href="${B()}/cotisations?f=recent" aria-pressed="${f === 'recent'}">Derniers paiements</a></div>
+        ${prog ? `<span class="muted" style="font-size:14px">${DUES_NOTE}</span>` : `<span class="muted num" style="font-size:14px">Reste à encaisser, arriérés compris : ${money(activeMembers().reduce((s, m) => s + dues(m).remaining, 0))}</span>`}</section>
+      ${mineOnly ? '<h2>Mes paiements</h2>' : `<div class="chips" role="group" aria-label="Filtrer">${toConf.length ? `<a class="chip" style="text-decoration:none" href="${B()}/cotisations?f=claims" aria-pressed="${f === 'claims'}">À confirmer (${toConf.length})</a>` : ''}<a class="chip" style="text-decoration:none" href="${B()}/cotisations?f=late" aria-pressed="${f === 'late'}">En retard (${late.length})</a><a class="chip" style="text-decoration:none" href="${B()}/cotisations?f=recent" aria-pressed="${f === 'recent'}">Derniers paiements</a></div>`}
       ${list}
       ${secCard}
       <section class="card stack"><span class="eyebrow">Règle en vigueur</span><dl class="kv num" style="margin:0">${cats.length ? cats.map(c => `<dt>${esc(c.name)}</dt><dd>${Number(c.fee_amount) ? money(c.fee_amount) : 'Dispensé'}</dd>`).join('') + (activeMembers().some(m => !m.category_id) ? `<dt>Sans catégorie</dt><dd>${fee ? money(fee) : 'Dispensé'}</dd>` : '') : `<dt>Montant</dt><dd>${money(fee)}</dd>`}<dt>Fréquence</dt><dd>Mensuelle</dd><dt>Échéance</dt><dd>Le ${a.fee_due_day} de chaque mois</dd><dt>Suivi depuis</dt><dd>${pFR(ym(a.dues_start))}</dd></dl></section>`;
@@ -1617,12 +1639,21 @@
     const more = rows.length > PAGE; if (more) rows.pop();
     const rset = await reversedSet(rows);
     const link = (np) => `${B()}/finances?f=${f}${sq}&p=${np}`;
+    // Les paiements des autres membres ne sont pas dans la liste : on affiche leur total, pour que la caisse reste vérifiable.
+    let memberTot = '';
+    if (duesHidden() && f !== 'out' && f !== 'hors' && !p) {
+      let my = sb.from('v_month_totals').select('month,total').eq('association_id', S.ctx.assoc.id).eq('category', 'Cotisations');
+      if (s) my = s === 'central' ? my.is('section_id', null) : my.eq('section_id', s);
+      const mt = must(await my), all = mt.reduce((x, r) => x + Number(r.total), 0), now = mt.filter(r => r.month === curYM()).reduce((x, r) => x + Number(r.total), 0);
+      memberTot = `<section class="card stack"><h2>Cotisations des membres</h2><dl class="kv num" style="margin:0"><dt>${esc(pFR(curYM()).replace(/^./, c => c.toUpperCase()))}</dt><dd>${money(now)}</dd><dt>Depuis le début</dt><dd>${money(all)}</dd></dl><span class="muted" style="font-size:14px">Le détail par membre est réservé au bureau. Vos propres paiements sont dans la liste ci-dessous.</span><a class="link" href="${B()}/transparence">Voir tous les totaux ${I.chev}</a></section>`;
+    }
     return `
       ${s ? `<div class="card between"><span style="min-width:0"><span class="muted" style="font-size:14px">Mouvements de la section</span><br><b>${esc(sectionName(s === 'central' ? '' : s))}</b></span><a class="link" style="white-space:nowrap" href="${B()}/finances">Tout voir</a></div>` : ''}
       <div class="row" style="flex-wrap:wrap">${can('collect') ? `<a class="btn primary sm" href="${B()}/operation?type=in">+ Recette</a>` : ''}${can('spend') ? `<a class="btn ghost sm" href="${B()}/operation?type=out">${S.ctx.assoc.expense_approval ? '+ Proposer une dépense' : '+ Dépense'}</a>` : ''}</div>
       ${S.ctx.assoc.expense_approval || S.ctx.expPending ? `<a class="card between" href="${B()}/depenses"><span><b>Dépenses à valider</b><br><span class="muted" style="font-size:14px">${S.ctx.expPending ? S.ctx.expPending + ' en attente d’approbation' : 'Aucune en attente · voir l’historique'}</span></span>${S.ctx.expPending ? `<span class="pill p-late num">${S.ctx.expPending}</span>` : `<span class="chev">${I.chev}</span>`}</a>` : ''}
       ${s ? '' : sectionLink()}
       <div class="chips" role="group" aria-label="Filtrer">${[['all', 'Tout'], ['hors', 'Hors cotisations'], ['in', 'Recettes'], ['out', 'Dépenses']].map(([k, l]) => `<a class="chip" style="text-decoration:none" href="${B()}/finances?f=${k}${sq}" aria-pressed="${f === k}">${l}</a>`).join('')}</div>
+      ${memberTot}
       <div class="list">${rows.map(t => txItem(t, rset)).join('') || '<div class="empty">Aucune opération.</div>'}</div>
       ${p || more ? `<div class="pager">${p ? `<a class="btn ghost sm" href="${link(p - 1)}">← Plus récentes</a>` : '<span></span>'}${more ? `<a class="btn ghost sm" href="${link(p + 1)}">Plus anciennes →</a>` : ''}</div>` : ''}`;
   };
@@ -1675,7 +1706,7 @@
   V.op = async (sub, q) => {
     const id = Number(sub[1]);
     const t = must(await sb.from('transactions').select('*').eq('association_id', S.ctx.assoc.id).eq('id', id).maybeSingle());
-    if (!t) return `${subHead('Opération introuvable', B() + '/finances')}`;
+    if (!t) return `${subHead('Opération introuvable', B() + '/finances')}${duesHidden() ? '<p class="note">Cette opération n’existe pas, ou elle concerne un autre membre : son détail est alors réservé au bureau.</p>' : ''}`;
     const [rev, orig, proj] = await Promise.all([
       sb.from('transactions').select('*').eq('reversal_of', t.id).maybeSingle().then(must),
       t.reversal_of ? sb.from('transactions').select('*').eq('id', t.reversal_of).maybeSingle().then(must) : null,
@@ -1698,7 +1729,7 @@
       ${orig ? `<p class="note">Cette ligne annule <a class="link" href="${B()}/op/${orig.id}">${txRef(orig.id)}</a>. Les deux restent visibles dans l’historique.</p>` : ''}
       ${m && !t.reversal_of ? `<a class="btn wa block" target="_blank" rel="noopener" href="${waTo(m.phone, receipt)}">${I.wa} Envoyer le reçu</a>` : ''}
       ${t.kind === 'in' && !t.reversal_of && !rev ? `<a class="btn ghost block" href="${B()}/recu/${t.id}">Reçu en PDF</a>` : ''}
-      ${can('reverse') && !rev && !t.reversal_of ? `<form class="card stack" data-form="reverse" data-id="${t.id}" novalidate><h2>Corriger une erreur</h2><p class="muted" style="margin:0;font-size:14px">L’opération ne sera pas effacée. Une contre-écriture du même montant sera ajoutée, visible par tous les membres.</p><div class="field"><label for="rv-r">Motif de l’annulation</label><input id="rv-r" name="reason" placeholder="Ex. montant saisi deux fois"></div><p class="err" hidden></p><button class="btn danger block" type="submit">Annuler par contre-écriture</button></form>` : ''}`}`;
+      ${can('reverse') && !rev && !t.reversal_of ? `<form class="card stack" data-form="reverse" data-id="${t.id}" novalidate><h2>Corriger une erreur</h2><p class="muted" style="margin:0;font-size:14px">L’opération ne sera pas effacée. Une contre-écriture du même montant sera ajoutée, visible par ${S.ctx.assoc.dues_private && t.member_id ? 'le bureau et le membre concerné' : 'tous les membres'}.</p><div class="field"><label for="rv-r">Motif de l’annulation</label><input id="rv-r" name="reason" placeholder="Ex. montant saisi deux fois"></div><p class="err" hidden></p><button class="btn danger block" type="submit">Annuler par contre-écriture</button></form>` : ''}`}`;
   };
   // Montant en toutes lettres (règles de 1990 : traits d'union partout).
   function enLettres(n) {
@@ -1749,7 +1780,7 @@
         <div class="rd-amount num">${money(t.amount)}</div>
         <p class="rd-words">Arrêté le présent reçu à la somme de <b>${esc(words)} ${esc(CUR_WORDS[a.currency] || a.currency)}</b>.</p>
         <footer><div><small>Enregistré par</small><b>${esc(author ? author.full_name : '—')}</b><small>${esc(author ? ROLES[author.role] || '' : '')} · le ${dFR(t.created_at)} à ${hm(t.created_at)}</small></div><div class="rd-stamp">${rev ? 'Annulé' : 'Payé'}</div></footer>
-        <p class="rd-check">Reçu vérifiable par tous les membres dans VillageLink, opération ${txRef(t.id)}. Aucune opération ne peut être modifiée ni effacée.</p>
+        <p class="rd-check">Reçu vérifiable ${S.ctx.assoc.dues_private && t.member_id ? 'par le bureau et par ce membre' : 'par tous les membres'} dans VillageLink, opération ${txRef(t.id)}. Aucune opération ne peut être modifiée ni effacée.</p>
       </article>
       <div class="row no-print" style="flex-wrap:wrap">${rev ? '' : '<button class="btn primary sm" data-act="print">Télécharger en PDF</button>'}${m && !rev ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waTo(m.phone, receiptText(t, m, author))}">${I.wa} Envoyer sur WhatsApp</a>` : ''}</div>
       <p class="help no-print">Sur le téléphone : « Télécharger en PDF », puis choisissez « Enregistrer au format PDF » comme imprimante.</p>`;
@@ -1834,9 +1865,10 @@
       ${mg ? (fullPlan() ? `<a class="btn primary block" href="${B()}/sections/nouvelle">${I.plus} Nouvelle section</a>` : upsell('Les sections : Dakar, Conakry, France… chacune avec son trésorier')) : ''}
       <p class="note">Une section regroupe les membres d’une même ville ou d’un même pays. Son trésorier encaisse les cotisations de sa section ; le bureau central voit toutes les sections.</p>
       ${secs.map(x => { const ms = act.filter(m => m.section_id === x.id), tr = x.treasurer_member_id ? S.ctx.byId.get(x.treasurer_member_id) : null, paid = fee ? ms.filter(m => feeOf(m, cur) > 0 && paidFor(m.id, cur) >= feeOf(m, cur)).length : 0;
+        const g = duesHidden() ? S.ctx.prog.secs.get(x.id) : { due: ms.length, paid }, lateN = !duesHidden() || mySections().includes(x.id) ? ms.filter(m => dues(m).isLate).length : null;
         return `<section class="card stack"><div class="between"><h2>${esc(x.name)}</h2>${mg ? `<a class="link" href="${B()}/sections/${x.id}/modifier">Modifier</a>` : ''}</div>
           <span class="muted" style="font-size:14px">${esc([x.city, x.country].filter(Boolean).join(', ') || '—')}</span>
-          <dl class="kv num" style="margin:0"><dt>Membres</dt><dd>${ms.length}</dd>${fee ? `<dt>À jour ce mois</dt><dd>${paid}/${ms.length}</dd><dt>En retard</dt><dd>${ms.filter(m => dues(m).isLate).length}</dd>` : ''}<dt>Trésorier</dt><dd>${tr ? esc(tr.full_name) : '<span class="muted">Aucun</span>'}</dd></dl>
+          <dl class="kv num" style="margin:0"><dt>Membres</dt><dd>${ms.length}</dd>${fee && g ? `<dt>À jour ce mois</dt><dd>${g.paid}/${g.due}</dd>` : ''}${fee && lateN !== null ? `<dt>En retard</dt><dd>${lateN}</dd>` : ''}<dt>Trésorier</dt><dd>${tr ? esc(tr.full_name) : '<span class="muted">Aucun</span>'}</dd></dl>
           <div class="row" style="flex-wrap:wrap"><a class="btn ghost sm" href="${B()}/membres?f=s:${x.id}">Voir les membres</a><a class="btn ghost sm" href="${B()}/finances?s=${x.id}">Voir les mouvements</a></div></section>`; }).join('') || '<div class="empty">Aucune section. Une seule association suffit souvent ; créez des sections si vos membres vivent dans plusieurs villes ou pays.</div>'}
       ${secs.length ? `<p class="muted" style="font-size:14px">${act.filter(m => !m.section_id).length} membre(s) sans section.</p>${sectionLink()}` : ''}`;
   };
@@ -1861,7 +1893,7 @@
     const open = rows.filter(c => c.status === 'Ouverte'), closed = rows.filter(c => c.status !== 'Ouverte');
     return `
       ${can('collections') ? `<a class="btn primary block" href="${B()}/collectes/nouvelle">${I.plus} Lancer une collecte</a>` : ''}
-      <p class="note">Un décès, une maladie, un mariage : l’association se mobilise. Chaque contribution est enregistrée par le trésorier et visible par tous, jusqu’à la remise à la famille.</p>
+      <p class="note">Un décès, une maladie, un mariage : l’association se mobilise. Chaque contribution est enregistrée par le trésorier${S.ctx.assoc.dues_private ? '. Le total est visible par tous' : ' et visible par tous'}, jusqu’à la remise à la famille.</p>
       ${open.map(c => colCard(c, tot.get(c.id))).join('')}
       ${closed.length ? `<h2>Collectes closes</h2>${closed.map(c => colCard(c, tot.get(c.id), true)).join('')}` : ''}
       ${rows.length ? '' : '<div class="empty">Aucune collecte pour le moment.</div>'}`;
@@ -1889,7 +1921,7 @@
     const t = (await colTotals([c.id])).get(c.id) || { collected: 0, given: 0, contributions: 0 };
     const got = Number(t.collected), given = Number(t.given), open = c.status === 'Ouverte';
     const tres = activeMembers().find(m => m.role === 'tresorier' && m.phone);
-    const share = `🤲 ${c.title}\n${c.beneficiary ? 'Pour ' + c.beneficiary + '\n' : ''}${c.description ? '\n' + c.description + '\n' : ''}\nDéjà collecté : ${money(got)} (${t.contributions} contributions)${c.goal ? ' sur ' + money(c.goal) : ''}${c.suggested ? '\nParticipation conseillée : ' + money(c.suggested) : ''}${tres ? '\nVersez auprès du trésorier : ' + tres.full_name + ' (' + tres.phone + ')' : ''}\n\nChaque contribution est visible par tous dans VillageLink.`;
+    const share = `🤲 ${c.title}\n${c.beneficiary ? 'Pour ' + c.beneficiary + '\n' : ''}${c.description ? '\n' + c.description + '\n' : ''}\nDéjà collecté : ${money(got)} (${t.contributions} contributions)${c.goal ? ' sur ' + money(c.goal) : ''}${c.suggested ? '\nParticipation conseillée : ' + money(c.suggested) : ''}${tres ? '\nVersez auprès du trésorier : ' + tres.full_name + ' (' + tres.phone + ')' : ''}\n\n${S.ctx.assoc.dues_private ? 'Le total de la collecte' : 'Chaque contribution'} est visible par tous dans VillageLink.`;
     const mine = S.ctx.me && ops.some(o => o.member_id === S.ctx.me.id && o.kind === 'in' && !o.reversal_of && !rset.has(o.id));
     return `${subHead('Collecte', B() + '/collectes')}
       <section class="card hero col-hero"><div class="eyebrow">${I.heart} ${esc(c.kind)}${open ? '' : ' · close'}</div><h2 style="color:inherit">${esc(c.title)}</h2>${c.beneficiary ? `<span style="opacity:.85">Pour ${esc(c.beneficiary)}</span>` : ''}
@@ -1906,6 +1938,7 @@
         ${can('collections') ? `<div class="row" style="flex-wrap:wrap"><a class="btn ghost sm" href="${B()}/collecte/${c.id}/modifier">Modifier</a>${open ? `<button class="btn danger sm" data-act="colstatus" data-id="${c.id}" data-status="Close">Clore la collecte</button>` : `<button class="btn ghost sm" data-act="colstatus" data-id="${c.id}" data-status="Ouverte">Rouvrir</button>`}</div>` : ''}
       </div>
       <h2>Contributions et remises</h2>
+      ${duesHidden() ? '<p class="note">Les contributions des autres membres sont réservées au bureau. Le total affiché plus haut les compte toutes.</p>' : ''}
       <div class="list">${ops.map(o => txItem(o, rset)).join('') || '<div class="empty">Aucune contribution pour le moment.</div>'}</div>`;
   };
 
@@ -1957,7 +1990,7 @@
       <section class="card stack"><div class="between"><h2>Dépenses</h2><span class="muted num">${money(bal.out)}</span></div>${bars('out', bal.out)}</section>
       ${sectionLink()}
       ${projects.length ? `<section class="card stack"><h2>Projets</h2>${projects.map(p => { const t = tot.get(p.id) || { collected: 0, spent: 0 }; return `<a class="item" href="${B()}/p/${p.id}" style="padding:8px 0"><div class="body"><div class="t">${esc(p.name)}</div><div class="s wrap num">Collecté ${money(t.collected)} · dépensé ${money(t.spent)}</div></div><span class="pill ${p.status === 'Terminé' ? 'p-blue' : 'p-ok'}">${esc(p.status)}</span></a>`; }).join('')}</section>` : ''}
-      <p class="note">Chaque opération est datée et signée par la personne qui l’a saisie. Aucune opération ne peut être modifiée ni supprimée : une erreur se corrige par une contre-écriture, visible ici par tous les membres.</p>
+      <p class="note">Chaque opération est datée et signée par la personne qui l’a saisie. Aucune opération ne peut être modifiée ni supprimée : une erreur se corrige par une contre-écriture, visible ici par tous les membres.${S.ctx.assoc.dues_private ? ' Le détail des cotisations de chaque membre est réservé au bureau ; les totaux les comptent toutes.' : ''}</p>
       <div class="between"><h2>Dernières opérations</h2><a class="link" href="${B()}/finances?f=hors">Tout voir</a></div>
       <div class="list">${recent.map(t => txItem(t, rset)).join('') || '<div class="empty">Aucune opération hors cotisations.</div>'}</div>
       <a class="todo" href="${B()}/rapport"><span class="ico-tile">${I.report}</span><span class="body" style="flex:1"><span class="tt" style="display:block">Rapport mensuel</span><span class="ss" style="display:block">Le bilan du mois, en PDF ou sur WhatsApp</span></span><span class="chev">${I.chev}</span></a>
@@ -2269,12 +2302,16 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
   }
 
   /* Rapport annuel --------------------------------------------------- */
+  // Totaux par mois, catégorie et section (vue v_month_totals), avant une date : une ligne par groupe, sans aucun nom.
+  // Les rapports donnent ainsi les mêmes chiffres à tout le monde, même quand le détail est réservé au bureau (v2.12.0).
+  const monthTotals = async (id, before) => (await fetchAll(() => sb.from('v_month_totals').select('month,kind,category,section_id,total').eq('association_id', id).lt('month', before.slice(0, 7)).order('month').order('kind').order('category').order('section_id')))
+    .map(r => ({ kind: r.kind, amount: Number(r.total), category: r.category, section_id: r.section_id, occurred_on: r.month + '-01' }));
   V.rapportannuel = async (sub, q) => {
     const a = S.ctx.assoc, cur = curYM(), cy = Number(cur.slice(0, 4));
     const first = Math.max(cy - 5, a.created_at ? new Date(a.created_at).getFullYear() : cy - 5);
     const Y = /^\d{4}$/.test(q.get('a') || '') && Number(q.get('a')) <= cy && Number(q.get('a')) >= first ? Number(q.get('a')) : cy;
     const start = Y + '-01-01', end = (Y + 1) + '-01-01';
-    const txs = await fetchAll(() => sb.from('transactions').select('id,kind,amount,category,occurred_on,section_id').eq('association_id', a.id).lt('occurred_on', end).order('id'));
+    const txs = await monthTotals(a.id, end);
     const fx = t => (t.kind === 'in' ? 1 : -1) * Number(t.amount);
     const sum = (arr, k) => arr.filter(t => t.kind === k).reduce((x, t) => x + Number(t.amount), 0);
     const open = txs.filter(t => t.occurred_on < start).reduce((x, t) => x + fx(t), 0);
@@ -2318,7 +2355,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     const a = S.ctx.assoc, cur = curYM();
     const M = /^\d{4}-\d{2}$/.test(q.get('m') || '') && q.get('m') <= cur ? q.get('m') : cur;
     const start = M + '-01', next = addMonthYM(M, 1) + '-01';
-    const txs = await fetchAll(() => sb.from('transactions').select('id,kind,amount,category,occurred_on,member_id,period,description,project_id,reversal_of,section_id').eq('association_id', a.id).lt('occurred_on', next).order('id'));
+    const txs = await monthTotals(a.id, next);
     const fx = t => (t.kind === 'in' ? 1 : -1) * Number(t.amount);
     const before = txs.filter(t => t.occurred_on < start), during = txs.filter(t => t.occurred_on >= start);
     const open = before.reduce((x, t) => x + fx(t), 0);
@@ -2328,9 +2365,8 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     const deM = x => { const l = pFR(x); return /^[aeiouâéèh]/i.test(l) ? 'd’' + l : 'de ' + l; };
     const fee = hasFees() ? 1 : 0;
     const dueNow = activeMembers().filter(m => dueIn(m, M));
-    const paidN = dueNow.filter(m => paidFor(m.id, M) >= feeOf(m, M)).length;
-    const collected = dueNow.reduce((x, m) => x + Math.min(paidFor(m.id, M), feeOf(m, M)), 0), expected = dueNow.reduce((x, m) => x + feeOf(m, M), 0);
-    const unpaid = fee ? dueNow.filter(m => paidFor(m.id, M) < feeOf(m, M)) : [];
+    const { due: dueN, paid: paidN, collected, expected } = await duesCount(M), unpaidN = dueN - paidN;
+    const unpaid = fee && !duesHidden() ? dueNow.filter(m => paidFor(m.id, M) < feeOf(m, M)) : [];
     const [meets, polls, projects, ptot] = await Promise.all([
       sb.from('meetings').select('*').eq('association_id', a.id).gte('starts_at', new Date(start + 'T00:00:00').toISOString()).lt('starts_at', new Date(next + 'T00:00:00').toISOString()).order('starts_at').then(r => r.error ? [] : r.data, () => []),
       sb.from('polls').select('*').eq('association_id', a.id).eq('status', 'Clos').gte('closed_at', new Date(start + 'T00:00:00').toISOString()).lt('closed_at', new Date(next + 'T00:00:00').toISOString()).then(r => r.error ? [] : r.data, () => []),
@@ -2341,7 +2377,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     const tot = new Map(ptot.map(x => [x.project_id, x]));
     const months = []; for (let k = 0; k < 12; k++) months.push(addMonthYM(cur, -k));
     const title = `Rapport ${deM(M)}`;
-    const wa = `${title.toUpperCase()} · ${a.name}\n\nSolde au début du mois : ${money(open)}\nEntrées : +${money(inM)}\nSorties : −${money(outM)}\nSolde à la fin du mois : ${money(close)}${fee ? `\n\nCotisations : ${paidN} membre${paidN > 1 ? 's' : ''} sur ${dueNow.length} à jour (${money(collected)} sur ${money(expected)})${unpaid.length ? `\nPas encore payé : ${unpaid.length} membre${unpaid.length > 1 ? 's' : ''}` : ''}` : ''}${meets.length ? `\nRéunions : ${meets.length}` : ''}${polls.length ? `\nVotes clos : ${polls.length}` : ''}\n\nDétails dans l’application :\n${shortLink('rapport', a.id, 'm=' + M)}`;
+    const wa = `${title.toUpperCase()} · ${a.name}\n\nSolde au début du mois : ${money(open)}\nEntrées : +${money(inM)}\nSorties : −${money(outM)}\nSolde à la fin du mois : ${money(close)}${fee ? `\n\nCotisations : ${paidN} membre${paidN > 1 ? 's' : ''} sur ${dueN} à jour (${money(collected)} sur ${money(expected)})${unpaidN ? `\nPas encore payé : ${unpaidN} membre${unpaidN > 1 ? 's' : ''}` : ''}` : ''}${meets.length ? `\nRéunions : ${meets.length}` : ''}${polls.length ? `\nVotes clos : ${polls.length}` : ''}\n\nDétails dans l’application :\n${shortLink('rapport', a.id, 'm=' + M)}`;
     // Retardataires : le nombre, 10 noms, puis la liste complète à la demande (un nom par ligne) ; toute la liste en colonnes dans le PDF
     const unpaidBlock = list => {
       const names = list.map(m => m.full_name).sort((x, y) => x.localeCompare(y, 'fr')), li = n => `<li>${esc(n)}</li>`, k = names.length;
@@ -2357,9 +2393,9 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       <article class="report stack">
         <header class="report-head"><span class="eyebrow">${esc(a.name)}</span><h1>${esc(title)}</h1><span class="muted" style="font-size:14px">Établi le ${dFR(todayISO())} avec VillageLink</span></header>
         <section class="card stack"><h2>Caisse</h2><dl class="kv num" style="margin:0"><dt>Solde au début du mois</dt><dd>${money(open)}</dd><dt>Entrées du mois</dt><dd style="color:var(--green)">${inM ? '+' : ''}${money(inM)}</dd><dt>Sorties du mois</dt><dd style="color:var(--danger)">${outM ? '−' : ''}${money(outM)}</dd><dt><b>Solde à la fin du mois</b></dt><dd><b>${money(close)}</b></dd></dl></section>
-        ${fee ? `<section class="card stack"><div class="between"><h2>Cotisations ${esc(deM(M))}</h2><span class="pill p-blue num">${paidN}/${dueNow.length} à jour</span></div>
+        ${fee ? `<section class="card stack"><div class="between"><h2>Cotisations ${esc(deM(M))}</h2><span class="pill p-blue num">${paidN}/${dueN} à jour</span></div>
           <div class="bar"><i style="width:${pct(collected, expected)}%"></i></div><span class="muted num">${money(collected)} encaissés sur ${money(expected)} attendus</span>
-          ${unpaid.length ? unpaidBlock(unpaid) : '<span class="ok-msg">Tout le monde a payé ce mois-ci.</span>'}</section>` : ''}
+          ${unpaid.length ? unpaidBlock(unpaid) : unpaidN ? `<span>Pas encore payé : ${unpaidN} membre${unpaidN > 1 ? 's' : ''}. Les noms sont réservés au bureau.</span>` : '<span class="ok-msg">Tout le monde a payé ce mois-ci.</span>'}</section>` : ''}
         <section class="card stack"><h2>Entrées par catégorie</h2>${catList(byCat('in'))}</section>
         <section class="card stack"><h2>Dépenses par catégorie</h2>${catList(byCat('out'))}</section>
         ${sectionTable(during)}
@@ -2417,7 +2453,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
     const p = Math.max(0, Math.floor(Number(q.get('p'))) || 0), size = 50;
     const rows = must(await sb.from('activity_log').select('*').eq('association_id', S.ctx.assoc.id).order('id', { ascending: false }).range(p * size, p * size + size));
     const more = rows.length > size; if (more) rows.pop();
-    return `${subHead('Journal d’activité', B() + '/transparence')}<p class="note">Le journal est en lecture seule. Personne, pas même le président, ne peut effacer une ligne.</p>
+    return `${subHead('Journal d’activité', B() + '/transparence')}<p class="note">Le journal est en lecture seule. Personne, pas même le président, ne peut effacer une ligne.${duesHidden() ? ' Les lignes sur les paiements des autres membres sont réservées au bureau.' : ''}</p>
       <div class="list">${rows.map(logItem).join('') || '<div class="empty">Aucune activité.</div>'}</div>
       ${p || more ? `<div class="pager">${p ? `<a class="btn ghost sm" href="${B()}/journal?p=${p - 1}">← Plus récent</a>` : '<span></span>'}${more ? `<a class="btn ghost sm" href="${B()}/journal?p=${p + 1}">Plus ancien →</a>` : ''}</div>` : ''}`;
   };
@@ -2570,6 +2606,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
         <p class="help" style="margin-top:-6px">Un nouveau montant compte à partir du mois en cours. Les mois passés gardent l’ancien montant.</p>
         <div class="field"><label for="as-start">Suivre les cotisations à partir de</label><input id="as-start" name="dues_start" type="month" value="${esc(ym(a.dues_start))}" ${ro}><p class="help">Les mois précédents ne comptent pas comme des retards.</p></div>
         <div class="field"><label for="as-cur">Monnaie</label><select id="as-cur" name="currency" ${ro || (S.ctx.bal.in || S.ctx.bal.out ? 'disabled' : '')}>${CURRENCIES.map(([k, l]) => opt(k, l, a.currency)).join('')}</select>${S.ctx.bal.in || S.ctx.bal.out ? '<p class="help">La monnaie ne peut plus changer : l’association a déjà des montants enregistrés.</p>' : ''}</div>
+        <div class="field"><label class="check" style="align-items:flex-start"><input type="checkbox" name="dues_private" ${a.dues_private ? 'checked' : ''} ${ro} style="margin-top:2px"> <span><b>Réserver au bureau les cotisations de chacun</b><br><span class="muted" style="font-size:14px;font-weight:400">Coché : un simple membre voit ses propres paiements et tous les totaux, mais pas qui a payé ni qui est en retard. Le président, les vice-présidents, le secrétaire général et les trésoriers voient tout ; un trésorier de section voit sa section. Décoché : chacun voit les cotisations de tous.</span></span></label></div>
         <span class="eyebrow">Dépenses</span>
         <div class="field"><label class="check" style="align-items:flex-start"><input type="checkbox" name="expense_approval" ${a.expense_approval ? 'checked' : ''} ${ro} style="margin-top:2px"> <span><b>Double validation des dépenses</b><br><span class="muted" style="font-size:14px;font-weight:400">Le trésorier propose, le président ou le vice-président approuve. Aucune sortie d’argent sans deux personnes.</span></span></label></div>
         <span class="eyebrow">Fiche de l’association</span>
@@ -3015,7 +3052,7 @@ Abstention</textarea><p class="help">Entre 2 et 10 choix.</p></div>
       if (isNaN(fee) || fee < 0) fail('Montant de cotisation invalide.');
       if (isNaN(due) || due < 1 || due > 28) fail('Le jour d’échéance doit être entre 1 et 28.');
       if (!/^\d{4}-\d{2}$/.test(start)) fail('Choisissez le mois de début du suivi.');
-      const row = { fee_amount: fee, fee_due_day: due, dues_start: start + '-01', ...(val(fd, 'currency') ? { currency: val(fd, 'currency') } : {}), founded_on: val(fd, 'founded_on') || null, expense_approval: fd.get('expense_approval') === 'on' };
+      const row = { fee_amount: fee, fee_due_day: due, dues_start: start + '-01', ...(val(fd, 'currency') ? { currency: val(fd, 'currency') } : {}), founded_on: val(fd, 'founded_on') || null, expense_approval: fd.get('expense_approval') === 'on', dues_private: fd.get('dues_private') === 'on' };
       ['name', 'village', 'origin_country', 'region', 'prefecture', 'residence_city', 'residence_country', 'description'].forEach(k => { row[k] = val(fd, k); });
       must(await sb.from('associations').update(row).eq('id', S.ctx.assoc.id).select('id').single());
       await refresh(); toast('Association enregistrée'); route();

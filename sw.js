@@ -42,7 +42,7 @@ async function networkFirst(req, cacheName, key) {
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   const isRest = /\/rest\/v1\//.test(url.pathname);
-  const isRpcRead = isRest && req.method === 'POST' && /\/rest\/v1\/rpc\/(my_memberships|poll_results|member_contacts)$/.test(url.pathname);
+  const isRpcRead = isRest && req.method === 'POST' && /\/rest\/v1\/rpc\/(my_memberships|poll_results|member_contacts|dues_progress)$/.test(url.pathname);
   if (isRest && (req.method === 'GET' || isRpcRead)) {
     e.respondWith(dataKey(req).then(k => networkFirst(req, DATA, k)));
     return;
