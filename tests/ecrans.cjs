@@ -47,9 +47,9 @@ const T = {
     { association_id: AID, section_id: null, year: now.getUTCFullYear(), orig_currency: '', total_in: BIG * 3, total_out: 987654321, orig_in: 0, orig_out: 0 }],
   // Totaux par mois (v2.12.0) : ils servent aux rapports du mois et de l'année
   v_month_totals: [
-    { association_id: AID, month: YM, kind: 'in', category: 'Cotisations', section_id: SID, total: BIG * 5 },
-    { association_id: AID, month: YM, kind: 'in', category: 'Dons', section_id: SID2, total: BIG },
-    { association_id: AID, month: YM, kind: 'out', category: 'Projets', section_id: null, total: 987654321 }],
+    { association_id: AID, month: YM, kind: 'in', category: 'Cotisations', section_id: SID, total: BIG * 5, of_members: BIG * 5 },
+    { association_id: AID, month: YM, kind: 'in', category: 'Contributions exceptionnelles', section_id: SID2, total: BIG, of_members: BIG },
+    { association_id: AID, month: YM, kind: 'out', category: 'Projets', section_id: null, total: 987654321, of_members: 0 }],
   v_project_totals: [{ project_id: PID, collected: BIG * 3, spent: 987654321 }],
   v_collection_totals: [{ collection_id: CID, collected: BIG, given: 500000000, contributions: 42 }],
   projects: [{ id: PID, association_id: AID, name: 'Forage et château d’eau du quartier haut de Kansaghel-Ndantari', type: 'Eau', description: 'Un forage avec pompe solaire pour 2 000 habitants.', goal: BIG * 5, lead_member_id: M2, status: 'En cours', start_on: '2026-01-01', end_on: '2026-12-31', created_by: UID, created_at: ago(30), public_slug: 'forage-kansaghel', public_contact: '+224 620 00 00 00' }],
@@ -72,13 +72,13 @@ const T = {
   pay_numbers: [{ association_id: AID, holder: 'Association des ressortissants de Kansaghel', wave: '', orange: '620000000', free: '', updated_by: UID2, updated_at: ago(1), wave_link: '', changed_at: ago(1), changed_by: UID2, changed_what: 'Orange Money, nom du titulaire' }],
   activity_log: [{ id: 5, association_id: AID, actor_id: UID2, actor_label: LONG, message: 'a déclaré avoir payé 150 000 GNF par Orange Money pour novembre 2026.', created_at: ago(1) }]
 };
-let DEVIS = false, QUOTED = null;
+let NOPROG = false, DEVIS = false, QUOTED = null;
 const RPC = {
   my_memberships: () => [{ association_id: AID, name: ASSOC.name, village: ASSOC.village, residence_city: ASSOC.residence_city, pending: false, active: true }],
   member_contacts: () => MEMBERS.map(m => ({ id: m.id, phone: m.phone, email: m.email })),
   poll_results: () => [{ option_id: O1, votes: 12 }, { option_id: O2, votes: 3 }],
   server_now: () => new Date().toISOString(),
-  dues_progress: () => [{ section_id: null, is_total: true, due: 48, paid: 30, collected: BIG, expected: BIG * 2 }, { section_id: SID, is_total: false, due: 40, paid: 25, collected: BIG, expected: BIG * 2 }],
+  dues_progress: () => NOPROG ? [] : [{ section_id: null, is_total: true, due: 48, paid: 30, collected: BIG, expected: BIG * 2 }, { section_id: SID, is_total: false, due: 40, paid: 25, collected: BIG, expected: BIG * 2 }],
   assoc_status: () => 'trial', am_owner: () => false, exemption_reasons: () => [],
   // Tableau de bord du propriétaire (#/admin), avec de longs noms et des montants au milliard
   owner_stats: () => ({ generated_at: now.toISOString(), associations: 1234, associations_30d: 56, members: 98765, members_on_app: 54321, accounts: 77777, accounts_30d: 999, active_users_7d: 4321, active_users_30d: 8765, tx_30d: 123456, push_devices: 42,
@@ -154,7 +154,9 @@ const OVERFLOW = () => {
 
 const PRES = ['', 'vie', 'caisse', 'membres', 'membres?f=late', `m/${M2}`, 'cotisations', 'cotisations?f=late', 'cotisations?f=claims', 'encaisser', `encaisser?m=${M2}`, 'abonnement', 'abonnement?devis=1', 'payer', 'finances', `finances?s=${SID}`, 'finances?s=central', 'parsection', `parsection?y=${now.getUTCFullYear()}`, 'operation?type=in', 'operation?type=out', 'op/1', 'op/1?recu=1', 'op/2', 'sections', 'collectes', `collecte/${CID}`, 'depenses', 'depense/1', 'transparence', 'projets', `p/${PID}`, 'annonces', 'reunions', `r/${RID}`, `r/${RID}/feuille`, 'votes', `vote/${VID}`, 'documents', `rapport?m=${YM}`, 'rapportannuel', 'notifications', 'discussion', 'journal', 'plus', 'parametres', '#/admin'];
 const MEMB = ['', 'cotisations', 'payer', 'finances', 'plus'];
-const PRIVE = ['', 'membres', 'membres?f=late', `m/${M2}`, `m/${M3}`, 'cotisations', 'cotisations?f=late', 'finances', `finances?s=${SID}`, 'op/1', 'sections', `collecte/${CID}`, 'transparence', `p/${PID}`, `rapport?m=${YM}`, 'rapportannuel', 'journal', 'notifications', 'parametres'];
+const PRIVE = ['', 'membres', 'membres?f=late', `m/${M2}`, `m/${M3}`, 'cotisations', 'cotisations?f=late', 'finances', `finances?s=${SID}`, 'op/1', 'sections', `collecte/${CID}`, 'transparence', `p/${PID}`, `rapport?m=${YM}`, 'rapportannuel', 'journal', 'notifications', 'parametres', 'cotisations?panne=1', `rapport?m=${YM}&panne=1`];
+// Trésorier de section, réglage activé : personne d'une autre section ne doit apparaître (relance d'un membre à jour, relecture v2.12.0)
+const TRES_SEC = ['', 'membres', 'cotisations?f=late', 'cotisations?f=recent', 'sections'];
 PRES.splice(1, 0, 'membres?fin=1');   // fin d'abonnement proche avec trop de membres pour la formule (v2.10.1)
 PRES.push('#/rejoindre/AB12CD34');   // lien d'invitation (v2.4.0) : le code est prérempli
 // FIRSTSTEPS=1 : association toute neuve (sans numéro Wave ni Orange Money) pour voir la carte « Premiers pas ».
@@ -173,10 +175,11 @@ async function main() {
   const ref = (fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8').match(/https:\/\/(\w+)\.supabase/) || [])[1];
   const { chromium } = require('playwright');
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-  const runs = [['président', UID, 'light', PRES], ['président', UID, 'dark', PRES], ['membre', UID2, 'light', MEMB], ['membre (cotisations réservées)', UID2, 'light', PRIVE]];
+  const runs = [['président', UID, 'light', PRES], ['président', UID, 'dark', PRES], ['membre', UID2, 'light', MEMB], ['membre (cotisations réservées)', UID2, 'light', PRIVE], ['membre trésorier de section (cotisations réservées)', UID2, 'light', TRES_SEC]];
   for (const [who, uid, theme, screens] of runs) {
     console.log(`Écrans du ${who}, thème ${theme === 'light' ? 'clair' : 'sombre'} (360 px)`);
-    PRIV = who.includes('réservées'); ASSOC.dues_private = PRIV; if (PRIV) T.sections[0].treasurer_member_id = null;
+    PRIV = who.includes('réservées'); ASSOC.dues_private = PRIV; const TSEC = who.includes('section'); if (PRIV) T.sections[0].treasurer_member_id = TSEC ? M3 : null;
+    if (TSEC) { MEMBERS[0].section_id = SID2; const y = YM.slice(0, 4); T.v_member_paid = []; for (let k = 1; k <= Number(YM.slice(5)); k++) for (const x of [M2, M3]) T.v_member_paid.push({ association_id: AID, member_id: x, period: `${y}-${String(k).padStart(2, '0')}`, paid: 150000 }); PRIV_ROW.v_member_paid = () => true; }
     if (who.startsWith('membre')) { MEMBERS[2].role = 'membre'; } else { MEMBERS[2].role = 'tresorier'; }
     const exp = Math.floor(Date.now() / 1000) + 3600 * 5;
     const jwt = [b64u({ alg: 'HS256', typ: 'JWT' }), b64u({ sub: uid, role: 'authenticated', aud: 'authenticated', aal: 'aal2', exp }), 'sig'].join('.');
@@ -189,12 +192,12 @@ async function main() {
     page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 160)));
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_|net::|fonts\.g/i.test(m.text())) errors.push(m.text().slice(0, 160)); });
     for (const s of screens) {
-      errors = []; DEVIS = s === 'abonnement?devis=1';
+      errors = []; DEVIS = s === 'abonnement?devis=1'; NOPROG = /panne=1/.test(s);
       const TRES = s === 'operation?type=out'; MEMBERS[0].role = TRES ? 'tresorier' : 'president';   // seul le trésorier dépense
       const FIN = s === 'membres?fin=1', keepAssoc = Object.assign({}, ASSOC), keepN = MEMBERS.length;
       if (FIN) { Object.assign(ASSOC, { plan: 'petite', paid_until: ago(-3).slice(0, 10) }); for (let i = 0; i < 40; i++) MEMBERS.push(Object.assign({}, MEMBERS[2], { id: id(500 + i), user_id: null, role: 'membre' })); }
       await page.goto(base + (s.startsWith('#') ? s : `#/a/${AID}/${s}`), { waitUntil: 'domcontentloaded' });
-      if (FIN || TRES || page.__fin) { page.__fin = FIN || TRES; await page.reload({ waitUntil: 'domcontentloaded' }); errors = []; }   // l'app garde ses données 15 s ; le rechargement coupe des lectures en cours (fausses erreurs)
+      if (FIN || TRES || NOPROG || page.__fin) { page.__fin = FIN || TRES || NOPROG; await page.reload({ waitUntil: 'domcontentloaded' }); errors = []; }   // l'app garde ses données 15 s ; le rechargement coupe des lectures en cours (fausses erreurs)
       await page.waitForTimeout(700);
       try { await page.waitForFunction(() => !document.querySelector('.loading'), null, { timeout: 8000 }); } catch (e) { /* vérifié plus bas */ }
       await page.waitForTimeout(250);
@@ -232,7 +235,14 @@ async function main() {
         const csv = dl ? fs.readFileSync(await dl.path(), 'utf8') : '';
         if (!/"Section";"Montant d’origine";"Monnaie d’origine";"Taux"/.test(csv) || !/;"Antenne de Banjul et de toute la Gambie";125000,5;"GMD";120,25/.test(csv)) pb.push('l’export des opérations n’a pas la section ou la monnaie d’origine');
       }
-      if (PRIV) {   // aucun paiement, retard ni reste à payer d'un autre membre ne doit apparaître, et les totaux restent là
+      if (PRIV && who.includes('section')) {
+        const flat = txt.replace(/\s+/g, ' ');
+        if (s === 'cotisations?f=late' && (/Alpha Test Président|Relancer tout le monde/.test(flat) || !/Tout le monde est à jour/.test(flat))) pb.push('le trésorier de section est invité à relancer une autre section');
+        if (s === 'membres' && await page.locator('#mlist .pill').count() !== 2) pb.push('le trésorier de section doit voir l’état de ses 2 membres seulement');
+      } else if (PRIV && NOPROG) {
+        if (!/Chiffre indisponible/.test(txt) || /0\/0|Tout le monde a payé/.test(txt)) pb.push('un chiffre indisponible est affiché comme zéro');
+        if (s.startsWith('rapport') && /membre%20sur%200|0%20membre/.test(await page.locator('a[href*="text="]').first().getAttribute('href') || '')) pb.push('le résumé WhatsApp donne un faux nombre');
+      } else if (PRIV) {   // aucun paiement, retard ni reste à payer d'un autre membre ne doit apparaître, et les totaux restent là
         const flat = txt.replace(/\s+/g, ' ');
         if (!['membres', `m/${M2}`, 'sections', `collecte/${CID}`, 'parametres', `p/${PID}`, 'membres?f=late'].includes(s) && flat.includes(LONG)) pb.push('le nom d’un autre membre apparaît');
         if (/^membres/.test(s) && await page.locator('#mlist .pill').count() > 1) pb.push('l’état de cotisation d’un autre membre apparaît dans la liste');
@@ -244,6 +254,13 @@ async function main() {
         if (s === 'op/1' && !/réservé au bureau/.test(flat)) pb.push('l’opération d’un autre membre s’affiche');
         if (s.startsWith('rapport?') && (!/30\/48 à jour/.test(flat) || !/18 membres\. Les noms sont réservés/.test(flat))) pb.push('le rapport ne donne pas le nombre de membres à jour sans les noms');
         if (s === 'parametres' && await page.locator('input[name=dues_private]:checked:disabled').count() !== 1) pb.push('le réglage n’est pas visible (et bloqué) pour un membre');
+      }
+      if (PRIV && s === '' && !who.includes('section')) {   // activer le réglage vide les données gardées, pas le code de verrouillage du téléphone
+        await page.evaluate(id => { localStorage.setItem('vl:pin:try', '0'); localStorage.setItem('vl:prive:' + id, ''); }, AID);
+        await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(900); errors = [];
+        const st = await page.evaluate(id => [localStorage.getItem('vl:pin:try'), localStorage.getItem('vl:prive:' + id)], AID);
+        if (st[0] !== '0') pb.push('activer le réglage efface le code de verrouillage du téléphone');
+        if (!/^1:/.test(st[1] || '')) pb.push('les données gardées hors ligne ne sont pas vidées quand le réglage est activé');
       }
       if (s === 'parametres' && who === 'président' && await page.locator('input[name=dues_private]:not([disabled]):not(:checked)').count() !== 1) pb.push('le réglage « Réserver au bureau » manque');
       if (s === 'abonnement' && (await page.locator('.pcard').count() !== 4 || await page.locator('a[href^="mailto:"][href*="Devis"]').count() !== 0)) pb.push('4 formules attendues, sans bouton de devis');
