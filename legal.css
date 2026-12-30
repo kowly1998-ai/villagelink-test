@@ -13,3 +13,10 @@ p,li{color:var(--ink)}.muted{color:var(--muted);font-size:14px}
 a{color:var(--accent);font-weight:600}
 section{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px 20px 16px;margin-top:16px}
 ul,ol{padding-left:20px}
+/* Tableaux (tarifs, prestataires) : lisibles à 360 px */
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px;line-height:1.45}
+th,td{padding:10px 8px 10px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:break-word}
+thead th{color:var(--muted);font-weight:600}
+tbody tr:last-child>*{border-bottom:0}
+table.c2 th{width:40%}
+@media (max-width:480px){table.c4{font-size:14px}table.c4 th,table.c4 td{padding-right:6px}table.c4 td{white-space:normal}}
