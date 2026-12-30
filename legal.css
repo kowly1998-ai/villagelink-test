@@ -18,5 +18,6 @@ table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px;line-heig
 th,td{padding:10px 8px 10px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:break-word}
 thead th{color:var(--muted);font-weight:600}
 tbody tr:last-child>*{border-bottom:0}
-table.c2 th{width:40%}
-@media (max-width:480px){table.c4{font-size:14px}table.c4 th,table.c4 td{padding-right:6px}table.c4 td{white-space:normal}}
+table.c2 th{width:38%}
+td{overflow-wrap:anywhere}
+@media (max-width:480px){table.c4{font-size:14px}table.c4 th,table.c4 td{padding-right:6px}}
