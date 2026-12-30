@@ -19,5 +19,5 @@ th,td{padding:10px 8px 10px 0;border-bottom:1px solid var(--line);text-align:lef
 thead th{color:var(--muted);font-weight:600}
 tbody tr:last-child>*{border-bottom:0}
 table.c2 th{width:38%}
-td{overflow-wrap:anywhere}
+table.c2 td{overflow-wrap:anywhere}
 @media (max-width:480px){table.c4{font-size:14px}table.c4 th,table.c4 td{padding-right:6px}}
